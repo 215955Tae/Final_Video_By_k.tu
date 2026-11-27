@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <?!= include('Style'); ?>
+</head>
+<body class="pb-20 md:pb-0">
+  <header class="nav-header px-4 md:px-8 h-16 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+    <a href="<?= appUrl ?>?page=index" class="font-display text-lg font-bold text-white whitespace-nowrap shrink-0">
+      <?= publicSettings.siteName ?>
+    </a>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
+      <a href="<?= appUrl ?>?page=index" class="hover:text-white whitespace-nowrap">หน้าแรก</a>
+      <a href="<?= appUrl ?>?page=gallery" class="text-white font-medium whitespace-nowrap">คลังผลงาน</a>
+      <a href="<?= appUrl ?>?page=halloffame" class="hover:text-white whitespace-nowrap">หอเกียรติยศ</a>
+      <a href="<?= appUrl ?>?page=admin" class="hover:text-white whitespace-nowrap">ผู้ดูแลระบบ</a>
+    </nav>
+    <a href="<?= appUrl ?>?page=submit" class="btn-primary text-sm">ส่งผลงาน</a>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-8">
+    <div class="space-y-2">
+      <h1 class="text-3xl font-bold text-white">คลังผลงานทั้งหมด</h1>
+      <p class="text-sm text-slate-400">ค้นหาและกรองผลงานวิดีโอนักเรียนตามปีการศึกษา ระดับชั้น และห้องเรียนได้พร้อมกัน</p>
+    </div>
+
+    <div class="surface-card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <input id="q-search" type="text" class="input-field lg:col-span-2" placeholder="ค้นหาชื่อผลงาน หรือชื่อผู้สร้าง..." oninput="debouncedLoad()" />
+      <select id="q-year" class="input-field" onchange="loadGallery(1)">
+        <option value="ALL">ทุกปีการศึกษา</option>
+        <? (publicSettings.availableYears || []).forEach(function(y) { ?>
+          <option value="<?= y ?>">ปี <?= y ?></option>
+        <? }); ?>
+      </select>
+      <select id="q-class" class="input-field" onchange="loadGallery(1)">
+        <option value="ALL">ทุกระดับชั้น</option>
+        <option value="ม.1">ม.1</option>
+        <option value="ม.2">ม.2</option>
+        <option value="ม.3">ม.3</option>
+        <option value="ม.4">ม.4</option>
+        <option value="ม.5">ม.5</option>
+        <option value="ม.6">ม.6</option>
+      </select>
+      <select id="q-sort" class="input-field" onchange="loadGallery(1)">
+        <option value="latest">เรียงตามผลงานล่าสุด</option>
+        <option value="votes">เรียงตามคะแนนโหวตสูงสุด</option>
+      </select>
+      <input id="q-room" type="text" class="input-field sm:col-span-2 lg:col-span-2" placeholder="ระบุห้องเรียน เช่น M3.1" oninput="debouncedLoad()" />
+    </div>
+
+    <div id="gallery-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+    <div id="pagination" class="flex items-center justify-center gap-3 pt-4"></div>
+  </main>
+
+  <?!= include('JavaScript'); ?>
+  <script>
+    var timer = null;
+    var workMap = {};
+    var currentPage = 1;
+
+    function debouncedLoad() {
+      clearTimeout(timer);
+      timer = setTimeout(function () { loadGallery(1); }, 300);
+    }
+
+    function loadGallery(page) {
+      currentPage = page || 1;
+      var filters = {
+        search: document.getElementById('q-search').value.trim(),
+        academicYear: document.getElementById('q-year').value,
+        classLevel: document.getElementById('q-class').value,
+        room: document.getElementById('q-room').value.trim() || 'ALL',
+        sort: document.getElementById('q-sort').value,
+        page: currentPage,
+        limit: 9
+      };
+
+      runGas('getApprovedWorks', filters).then(function (res) {
+        var grid = document.getElementById('gallery-grid');
+        (res.items || []).forEach(function (w) { workMap[w.workId] = w; });
+
+        if (!res.items || res.items.length === 0) {
+          grid.innerHTML = '<div class="col-span-full surface-card p-10 text-center text-slate-400">ไม่พบผลงานที่ตรงกับเงื่อนไข</div>';
+          document.getElementById('pagination').innerHTML = '';
+          return;
+        }
+
+        grid.innerHTML = res.items.map(function (w) {
+          var thumb = w.thumbnailUrl
+            ? '<img src="' + escapeHtml(w.thumbnailUrl) + '" alt="' + escapeHtml(w.workTitle) + '" class="w-full h-full object-cover" />'
+            : '<div class="w-full h-full flex items-center justify-center bg-slate-900 text-slate-500 text-xs">ไม่มีภาพปก</div>';
+          return '<article class="surface-card overflow-hidden flex flex-col">' +
+            '<div class="aspect-[4/3] bg-slate-950 relative">' + thumb +
+              '<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>' +
+              '<div class="absolute bottom-3 left-3 right-3 flex justify-between text-xs text-slate-200">' +
+                '<span>' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + ' · ปี ' + escapeHtml(w.academicYear) + '</span>' +
+                '<span class="tabular-nums font-semibold text-blue-300">' + Number(w.voteCount) + ' โหวต</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="p-5 flex-1 flex flex-col justify-between gap-4">' +
+              '<div>' +
+                '<h3 class="text-lg font-semibold text-white line-clamp-1">' + escapeHtml(w.workTitle) + '</h3>' +
+                '<p class="text-xs text-slate-400 mt-1">' + escapeHtml(w.studentName) + '</p>' +
+              '</div>' +
+              '<div class="flex gap-2">' +
+                '<button class="btn-secondary flex-1 text-xs" onclick="openVideoModal(workMap[\'' + escapeHtml(w.workId) + '\'])">รับชมผลงาน</button>' +
+                '<button class="btn-primary flex-1 text-xs" onclick="openVoteModal(workMap[\'' + escapeHtml(w.workId) + '\'])">โหวต</button>' +
+              '</div>' +
+            '</div>' +
+          '</article>';
+        }).join('');
+
+        var pagHtml = '';
+        for (var p = 1; p <= res.totalPages; p++) {
+          pagHtml += '<button class="' + (p === res.page ? 'btn-primary' : 'btn-secondary') + ' px-4 py-2 text-xs" onclick="loadGallery(' + p + ')">' + p + '</button>';
+        }
+        document.getElementById('pagination').innerHTML = pagHtml;
+      });
+    }
+
+    window.onVoteUpdated = function () { loadGallery(currentPage); };
+    document.addEventListener('DOMContentLoaded', function () { loadGallery(1); });
+  </script>
+</body>
+</html>

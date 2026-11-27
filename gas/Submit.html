@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <?!= include('Style'); ?>
+</head>
+<body class="pb-20 md:pb-0">
+  <header class="nav-header px-4 md:px-8 h-16 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+    <a href="<?= appUrl ?>?page=index" class="font-display text-lg font-bold text-white whitespace-nowrap shrink-0">
+      <?= publicSettings.siteName ?>
+    </a>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
+      <a href="<?= appUrl ?>?page=index" class="hover:text-white whitespace-nowrap">หน้าแรก</a>
+      <a href="<?= appUrl ?>?page=gallery" class="hover:text-white whitespace-nowrap">คลังผลงาน</a>
+      <a href="<?= appUrl ?>?page=halloffame" class="hover:text-white whitespace-nowrap">หอเกียรติยศ</a>
+      <a href="<?= appUrl ?>?page=admin" class="hover:text-white whitespace-nowrap">ผู้ดูแลระบบ</a>
+    </nav>
+    <a href="<?= appUrl ?>?page=submit" class="btn-primary text-sm">ส่งผลงาน</a>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-10">
+    <div class="surface-card p-6 md:p-8 space-y-6">
+      <div>
+        <h1 class="text-3xl font-bold text-white">ส่งผลงานวิดีโอนักเรียน</h1>
+        <p class="text-sm text-slate-400 mt-1">
+          รองรับไฟล์วิดีโอ .MP4 ขนาดสูงสุด <?= publicSettings.maxFileSizeMB ?> MB ระบบจะจัดเก็บลง Google Drive ตามปีการศึกษาและห้องเรียนอัตโนมัติ
+        </p>
+      </div>
+
+      <form id="submit-form" class="space-y-5" onsubmit="handleWorkSubmit(event)">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">ชื่อ-นามสกุล *</label>
+            <input id="f-name" type="text" required class="input-field" placeholder="เช่น นายธนกฤต วัฒนากูล" />
+          </div>
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">รหัสนักเรียน *</label>
+            <input id="f-sid" type="text" required class="input-field" placeholder="กรอกรหัส 5 หลัก ตั้งแต่ 10000 – 50000" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">ระดับชั้น *</label>
+            <select id="f-class" required class="input-field">
+              <option value="ม.1">ม.1</option>
+              <option value="ม.2">ม.2</option>
+              <option value="ม.3">ม.3</option>
+              <option value="ม.4">ม.4</option>
+              <option value="ม.5">ม.5</option>
+              <option value="ม.6">ม.6</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">ห้องเรียน *</label>
+            <input id="f-room" type="text" required class="input-field" placeholder="เช่น M3.1" />
+          </div>
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">ปีการศึกษา *</label>
+            <input id="f-year" type="text" required class="input-field" value="<?= publicSettings.currentAcademicYear ?>" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm text-slate-300 mb-1.5">ชื่อผลงาน *</label>
+          <input id="f-title" type="text" required class="input-field" placeholder="ระบุชื่อผลงานวิดีโอ" />
+        </div>
+
+        <div>
+          <label class="block text-sm text-slate-300 mb-1.5">คำอธิบายผลงาน *</label>
+          <textarea id="f-desc" rows="3" required class="input-field" placeholder="อธิบายแนวคิดและเรื่องย่อของผลงาน"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-sm text-slate-300 mb-1.5">ชื่อสมาชิกในกลุ่ม (กรณีเป็นงานกลุ่ม)</label>
+          <input id="f-members" type="text" class="input-field" placeholder="คั่นด้วยเครื่องหมายจุลภาค เช่น สมชาย, สมหญิง" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">อัปโหลดไฟล์วิดีโอ (.MP4) *</label>
+            <input id="f-video" type="file" accept="video/mp4,.mp4" required class="input-field pt-2" />
+          </div>
+          <div>
+            <label class="block text-sm text-slate-300 mb-1.5">ภาพหน้าปกผลงาน (JPG/PNG)</label>
+            <input id="f-thumb" type="file" accept="image/jpeg,image/png,image/webp" class="input-field pt-2" />
+          </div>
+        </div>
+
+        <div id="upload-progress" class="hidden space-y-2">
+          <div class="flex justify-between text-sm text-blue-400">
+            <span id="upload-progress-label">กำลังอัปโหลดไฟล์วิดีโอไปยัง Google Drive...</span>
+            <span id="upload-progress-pct" class="tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="upload-progress-bar" class="h-full bg-blue-500 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="submit-result" class="hidden p-4 rounded-xl text-sm"></div>
+
+        <button id="submit-btn" type="submit" class="btn-primary w-full">ส่งผลงานเข้าประกวด</button>
+      </form>
+    </div>
+  </main>
+
+  <?!= include('JavaScript'); ?>
+  <script>
+    var MAX_SIZE_MB = Number('<?= publicSettings.maxFileSizeMB ?>') || 100;
+
+    function fileToBase64(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var res = String(reader.result || '');
+          resolve(res.split(',')[1] || '');
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setProgress(pct, label) {
+      var bar = document.getElementById('upload-progress-bar');
+      var pctEl = document.getElementById('upload-progress-pct');
+      var lblEl = document.getElementById('upload-progress-label');
+      if (bar) bar.style.width = pct + '%';
+      if (pctEl) pctEl.textContent = pct + '%';
+      if (lblEl && label) lblEl.textContent = label;
+    }
+
+    function uploadToDriveResumable(uploadUrl, file) {
+      var CHUNK = 4 * 1024 * 1024; // 4 MB (multiple of 256 KB required by Google Drive API)
+      var total = file.size;
+      var offset = 0;
+
+      function nextChunk() {
+        var end = Math.min(offset + CHUNK, total);
+        var slice = file.slice(offset, end);
+        return fetch(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Range': 'bytes ' + offset + '-' + (end - 1) + '/' + total,
+          },
+          body: slice,
+        }).then(function (res) {
+          if (res.status === 308) {
+            offset = end;
+            setProgress(Math.min(95, Math.round((offset / total) * 95)), 'กำลังอัปโหลดเข้า Google Drive...');
+            return nextChunk();
+          }
+          if (res.ok) {
+            setProgress(96, 'กำลังบันทึกข้อมูลลง Google Sheets...');
+            return res.json().then(function (data) {
+              if (!data || !data.id) throw new Error('ไม่ได้รับรหัสไฟล์จาก Google Drive');
+              return data.id;
+            });
+          }
+          throw new Error('Google Drive ปฏิเสธการอัปโหลด (HTTP ' + res.status + ')');
+        });
+      }
+
+      return nextChunk();
+    }
+
+    function handleWorkSubmit(e) {
+      e.preventDefault();
+      var videoInput = document.getElementById('f-video');
+      var thumbInput = document.getElementById('f-thumb');
+      var videoFile = videoInput.files[0];
+      var resultBox = document.getElementById('submit-result');
+      var progress = document.getElementById('upload-progress');
+      var btn = document.getElementById('submit-btn');
+
+      resultBox.className = 'hidden';
+      if (!videoFile) return;
+
+      if (!videoFile.name.toLowerCase().endsWith('.mp4') && videoFile.type !== 'video/mp4') {
+        showToast('รองรับเฉพาะไฟล์ .MP4 เท่านั้น', 'error');
+        return;
+      }
+
+      if (videoFile.size > MAX_SIZE_MB * 1024 * 1024) {
+        showToast('ขนาดไฟล์เกิน ' + MAX_SIZE_MB + ' MB', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      progress.classList.remove('hidden');
+      setProgress(2, 'กำลังตรวจสอบสิทธิ์และเตรียมพื้นที่ Google Drive...');
+
+      var meta = {
+        studentName: document.getElementById('f-name').value.trim(),
+        studentId: document.getElementById('f-sid').value.trim(),
+        classLevel: document.getElementById('f-class').value,
+        room: document.getElementById('f-room').value.trim(),
+        academicYear: document.getElementById('f-year').value.trim(),
+        workTitle: document.getElementById('f-title').value.trim(),
+        description: document.getElementById('f-desc').value.trim(),
+        members: document.getElementById('f-members').value.trim(),
+      };
+
+      var thumbPromise = thumbInput.files[0]
+        ? fileToBase64(thumbInput.files[0]).then(function (b64) {
+            return { thumbBase64: b64, thumbMime: thumbInput.files[0].type };
+          })
+        : Promise.resolve({ thumbBase64: '', thumbMime: '' });
+
+      runGas('createDriveResumableSession', Object.assign({}, meta, {
+        fileName: videoFile.name,
+        fileSize: videoFile.size,
+        origin: window.location.origin,
+      }))
+        .then(function (sess) {
+          if (!sess || !sess.success || !sess.uploadUrl) {
+            throw new Error((sess && sess.error) || 'ไม่สามารถเริ่มอัปโหลดได้');
+          }
+          return uploadToDriveResumable(sess.uploadUrl, videoFile);
+        })
+        .then(function (driveFileId) {
+          return thumbPromise.then(function (thumbData) {
+            return runGas('submitWork', Object.assign({}, meta, thumbData, {
+              uploadedVideoFileId: driveFileId,
+            }));
+          });
+        })
+        .catch(function (resumableErr) {
+          // Fallback เฉพาะไฟล์เล็กกว่า 35 MB หาก Resumable CORS ถูกบล็อก
+          if (videoFile.size <= 35 * 1024 * 1024) {
+            setProgress(40, 'กำลังอัปโหลดผ่าน Google Apps Script...');
+            return Promise.all([fileToBase64(videoFile), thumbPromise]).then(function (arr) {
+              return runGas('submitWork', Object.assign({}, meta, arr[1], {
+                videoBase64: arr[0],
+              }));
+            });
+          }
+          throw resumableErr;
+        })
+        .then(function (res) {
+          setProgress(100, 'เสร็จสมบูรณ์');
+          progress.classList.add('hidden');
+          btn.disabled = false;
+          resultBox.classList.remove('hidden');
+          if (res && res.success) {
+            resultBox.className = 'p-4 rounded-xl text-sm bg-emerald-950/60 border border-emerald-500/40 text-emerald-200';
+            resultBox.textContent = res.message;
+            document.getElementById('submit-form').reset();
+            showToast('ส่งผลงานสำเร็จ!', 'success');
+          } else {
+            resultBox.className = 'p-4 rounded-xl text-sm bg-rose-950/60 border border-rose-500/40 text-rose-200';
+            resultBox.textContent = (res && res.error) || 'ไม่สามารถส่งผลงานได้';
+          }
+        })
+        .catch(function (err) {
+          progress.classList.add('hidden');
+          btn.disabled = false;
+          showToast(err && err.message ? err.message : 'อัปโหลดล้มเหลว', 'error');
+        });
+    }
+  </script>
+</body>
+</html>

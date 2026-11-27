@@ -1,0 +1,168 @@
+<script>
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(message, type) {
+    var container = document.getElementById('toast-container');
+    if (!container) return;
+    var el = document.createElement('div');
+    el.className = 'toast-item';
+    el.style.borderColor = type === 'error' ? '#ef4444' : type === 'success' ? '#22c55e' : '#3b82f6';
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3800);
+  }
+
+  function runGas(fnName) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(reject);
+      runner[fnName].apply(runner, args);
+    });
+  }
+
+  var activeVoteWork = null;
+  var voteRequestLocked = false;
+
+  function openVideoModal(work) {
+    var modal = document.getElementById('video-modal');
+    if (!modal) return;
+    document.getElementById('vm-title').textContent = work.workTitle || '';
+    document.getElementById('vm-meta').textContent =
+      (work.studentName || '') + ' · ' + (work.classLevel || '') + '/' + (work.room || '') + ' · ปีการศึกษา ' + (work.academicYear || '');
+    document.getElementById('vm-desc').textContent = work.description || '';
+    document.getElementById('vm-members').textContent = work.members ? 'สมาชิกกลุ่ม: ' + work.members : '';
+
+    var playerWrap = document.getElementById('vm-player');
+    var url = String(work.videoUrl || '');
+    if (url.indexOf('drive.google.com') !== -1) {
+      playerWrap.innerHTML = '<iframe src="' + escapeHtml(url) + '" class="w-full h-full border-0" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+    } else {
+      playerWrap.innerHTML = '<video src="' + escapeHtml(url) + '" controls playsinline class="w-full h-full bg-black"></video>';
+    }
+
+    var voteBtn = document.getElementById('vm-vote-btn');
+    if (voteBtn) {
+      voteBtn.onclick = function () {
+        closeVideoModal();
+        openVoteModal(work);
+      };
+    }
+    modal.classList.add('open');
+  }
+
+  function closeVideoModal() {
+    var modal = document.getElementById('video-modal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    var playerWrap = document.getElementById('vm-player');
+    if (playerWrap) playerWrap.innerHTML = '';
+  }
+
+  function openVoteModal(work) {
+    activeVoteWork = work;
+    var modal = document.getElementById('vote-modal');
+    if (!modal) return;
+    document.getElementById('vote-work-title').textContent = work.workTitle || '';
+    document.getElementById('vote-work-year').textContent = 'ปีการศึกษา ' + (work.academicYear || '');
+    document.getElementById('vote-student-id').value = '';
+    document.getElementById('vote-feedback').textContent = '';
+    modal.classList.add('open');
+  }
+
+  function closeVoteModal() {
+    var modal = document.getElementById('vote-modal');
+    if (modal) modal.classList.remove('open');
+    activeVoteWork = null;
+  }
+
+  function submitVoteForm(event) {
+    event.preventDefault();
+    if (voteRequestLocked || !activeVoteWork) return;
+    var studentId = document.getElementById('vote-student-id').value.trim();
+    var feedback = document.getElementById('vote-feedback');
+    if (!studentId) {
+      feedback.textContent = 'กรุณากรอกรหัสนักเรียน';
+      return;
+    }
+
+    voteRequestLocked = true;
+    var submitBtn = document.getElementById('vote-submit-btn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'กำลังบันทึกคะแนน...';
+
+    runGas('castVote', studentId, activeVoteWork.workId)
+      .then(function (res) {
+        if (res && res.success) {
+          showToast(res.message || 'โหวตสำเร็จ!', 'success');
+          closeVoteModal();
+          if (typeof window.onVoteUpdated === 'function') {
+            window.onVoteUpdated(res.workId, res.voteCount);
+          }
+        } else {
+          feedback.textContent = (res && res.error) ? res.error : 'ไม่สามารถโหวตได้';
+        }
+      })
+      .catch(function (err) {
+        feedback.textContent = err && err.message ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่อ';
+      })
+      .finally(function () {
+        voteRequestLocked = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'ยืนยันการโหวต';
+      });
+  }
+</script>
+
+<!-- Shared Video Player Modal -->
+<div id="video-modal" class="modal-backdrop" onclick="if(event.target===this) closeVideoModal()">
+  <div class="surface-card w-full max-w-4xl overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-white/10">
+      <div>
+        <h3 id="vm-title" class="text-lg font-semibold text-white"></h3>
+        <p id="vm-meta" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <button onclick="closeVideoModal()" class="btn-secondary text-sm px-3 py-1.5">ปิด</button>
+    </div>
+    <div id="vm-player" class="aspect-video w-full bg-black"></div>
+    <div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <p id="vm-desc" class="text-sm text-slate-300"></p>
+        <p id="vm-members" class="text-xs text-slate-400 mt-1"></p>
+      </div>
+      <button id="vm-vote-btn" class="btn-primary shrink-0">โหวตผลงานนี้</button>
+    </div>
+  </div>
+</div>
+
+<!-- Shared Vote Modal -->
+<div id="vote-modal" class="modal-backdrop" onclick="if(event.target===this) closeVoteModal()">
+  <div class="surface-card w-full max-w-md p-6">
+    <h3 class="text-xl font-semibold text-white">ยืนยันสิทธิ์โหวตผลงาน</h3>
+    <p id="vote-work-title" class="text-sm text-blue-400 mt-1 font-medium"></p>
+    <p id="vote-work-year" class="text-xs text-slate-400 mt-0.5"></p>
+    <form onsubmit="submitVoteForm(event)" class="mt-5 space-y-4">
+      <div>
+        <label class="block text-sm text-slate-300 mb-1.5" for="vote-student-id">รหัสนักเรียน (1 คน / 1 สิทธิ์ต่อปีการศึกษา)</label>
+        <input id="vote-student-id" type="text" required placeholder="กรอกรหัส 5 หลัก ตั้งแต่ 10000 – 50000" class="input-field" />
+      </div>
+      <p id="vote-feedback" class="text-sm text-rose-400 min-h-[20px]"></p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" onclick="closeVoteModal()" class="btn-secondary">ยกเลิก</button>
+        <button id="vote-submit-btn" type="submit" class="btn-primary">ยืนยันการโหวต</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast-container" class="toast-container"></div>

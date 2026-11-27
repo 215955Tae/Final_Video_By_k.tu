@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Footer, Navbar, PageKey } from './components/Navbar';
+import { ToastContainer, ToastMessage } from './components/ToastContainer';
+import { VideoModal } from './components/VideoModal';
+import { VoteModal } from './components/VoteModal';
+import { AdminPage } from './pages/AdminPage';
+import { GalleryPage } from './pages/GalleryPage';
+import { HallOfFamePage } from './pages/HallOfFamePage';
+import { HomePage } from './pages/HomePage';
+import { SubmitPage } from './pages/SubmitPage';
+import { DashboardResponse, PublicWork } from './types';
+
+export default function App() {
+  const [currentPage, setCurrentPage] = useState<PageKey>('home');
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
+  // Admin bearer token kept strictly in React memory (never persisted in localStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  // Modals
+  const [watchingWork, setWatchingWork] = useState<PublicWork | null>(null);
+  const [votingWork, setVotingWork] = useState<PublicWork | null>(null);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const pushToast = useCallback((text: string, type: 'success' | 'error' | 'info' = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev, { id, text, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const [proxyAuthBlocked, setProxyAuthBlocked] = useState(false);
+
+  const loadDashboard = useCallback(async () => {
+    try {
+      const res = await fetch('/api/dashboard', { credentials: 'same-origin' });
+      const text = await res.text();
+      if (!res.ok) {
+        if (res.status === 403) {
+          setProxyAuthBlocked(true);
+        }
+        return;
+      }
+      const data: DashboardResponse = JSON.parse(text);
+      setProxyAuthBlocked(false);
+      setDashboard(data);
+    } catch {
+      // ignore transient network parse error
+    } finally {
+      setLoadingDashboard(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard, refreshSignal]);
+
+  const handleNavigate = (page: PageKey) => {
+    setCurrentPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleVoteSuccess = (_workId: string, _newCount: number, message: string) => {
+    pushToast(message, 'success');
+    setRefreshSignal((s) => s + 1);
+  };
+
+  const siteName = dashboard?.settings?.siteName || 'Student Video Showcase';
+  const currentYear = dashboard?.settings?.currentAcademicYear || '2569';
+  const voteOpen = dashboard?.settings?.voteOpen ?? true;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#060914] text-slate-100">
+      <Navbar siteName={siteName} currentPage={currentPage} onNavigate={handleNavigate} />
+
+      {proxyAuthBlocked && (
+        <div className="max-w-7xl mx-auto w-full px-4 md:px-8 pt-4">
+          <div className="rounded-xl bg-amber-950/50 border border-amber-500/40 px-4 py-3 text-sm text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span>
+              เบราว์เซอร์บล็อกคุกกี้ยืนยันตัวตนในหน้าพรีวิว ทำให้ส่งคำขอไปยังเซิร์ฟเวอร์ไม่ได้ (HTTP 403) กรุณาเปิดหน้าเว็บในแท็บใหม่เพื่อใช้งานเต็มรูปแบบ
+            </span>
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs text-center hover:bg-amber-400"
+            >
+              เปิดเว็บในแท็บใหม่
+            </a>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1">
+        {currentPage === 'home' && (
+          <HomePage
+            data={dashboard}
+            loading={loadingDashboard}
+            onNavigate={handleNavigate}
+            onWatch={setWatchingWork}
+            onVote={setVotingWork}
+          />
+        )}
+
+        {currentPage === 'submit' && (
+          <SubmitPage
+            settings={dashboard?.settings || null}
+            onSuccessToast={(m) => pushToast(m, 'success')}
+            onErrorToast={(m) => pushToast(m, 'error')}
+            onSubmitted={() => setRefreshSignal((s) => s + 1)}
+          />
+        )}
+
+        {currentPage === 'gallery' && (
+          <GalleryPage
+            settings={dashboard?.settings || null}
+            refreshSignal={refreshSignal}
+            onWatch={setWatchingWork}
+            onVote={setVotingWork}
+          />
+        )}
+
+        {currentPage === 'halloffame' && (
+          <HallOfFamePage
+            defaultYear={currentYear}
+            refreshSignal={refreshSignal}
+            onWatch={setWatchingWork}
+            onVote={setVotingWork}
+          />
+        )}
+
+        {currentPage === 'admin' && (
+          <AdminPage
+            token={adminToken}
+            onSetToken={setAdminToken}
+            onSuccessToast={(m) => pushToast(m, 'success')}
+            onErrorToast={(m) => pushToast(m, 'error')}
+            onDataChanged={() => setRefreshSignal((s) => s + 1)}
+          />
+        )}
+      </main>
+
+      <Footer siteName={siteName} onNavigate={handleNavigate} />
+
+      <VideoModal
+        work={watchingWork}
+        onClose={() => setWatchingWork(null)}
+        onVote={setVotingWork}
+      />
+
+      <VoteModal
+        work={votingWork}
+        voteOpen={voteOpen}
+        onClose={() => setVotingWork(null)}
+        onVoteSuccess={handleVoteSuccess}
+      />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}

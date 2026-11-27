@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <?!= include('Style'); ?>
+</head>
+<body class="pb-20 md:pb-0">
+  <header class="nav-header px-4 md:px-8 h-16 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+    <a href="<?= appUrl ?>?page=index" class="font-display text-lg font-bold text-white whitespace-nowrap shrink-0">
+      <?= publicSettings.siteName ?>
+    </a>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
+      <a href="<?= appUrl ?>?page=index" class="text-white font-medium whitespace-nowrap">หน้าแรก</a>
+      <a href="<?= appUrl ?>?page=gallery" class="hover:text-white whitespace-nowrap">คลังผลงาน</a>
+      <a href="<?= appUrl ?>?page=halloffame" class="hover:text-white whitespace-nowrap">หอเกียรติยศ</a>
+      <a href="<?= appUrl ?>?page=admin" class="hover:text-white whitespace-nowrap">ผู้ดูแลระบบ</a>
+    </nav>
+    <a href="<?= appUrl ?>?page=submit" class="btn-primary text-sm">ส่งผลงาน</a>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-14">
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <div class="lg:col-span-7 flex flex-col justify-center space-y-5">
+        <p class="text-sm font-medium text-blue-400">ปีการศึกษา <span id="hero-year"><?= publicSettings.currentAcademicYear ?></span></p>
+        <h1 class="text-4xl md:text-5xl font-bold text-white leading-tight">
+          เวทีประกวดและจัดแสดงผลงานวิดีโอนักเรียน
+        </h1>
+        <p class="text-slate-300 text-base max-w-2xl">
+          ร่วมส่งผลงานหนังสั้น สารคดี แอนิเมชัน และมิวสิกวิดีโอของนักเรียน พร้อมร่วมโหวตผลงานที่ชื่นชอบอย่างโปร่งใส
+        </p>
+        <div class="flex flex-wrap gap-4 pt-2">
+          <a href="<?= appUrl ?>?page=submit" class="btn-primary">ส่งผลงานเข้าประกวด</a>
+          <a href="<?= appUrl ?>?page=gallery" class="btn-secondary">รับชมคลังผลงาน</a>
+        </div>
+      </div>
+      <div class="lg:col-span-5 surface-card p-6 flex flex-col justify-between bg-gradient-to-br from-[#0d1426] to-[#131d3b]">
+        <div>
+          <p class="text-xs text-slate-400">สถานะระบบ</p>
+          <h2 class="text-2xl font-bold text-white mt-2">เปิดรับผลงานและการโหวต</h2>
+          <p class="text-sm text-slate-300 mt-2">1 อุปกรณ์สามารถใช้สิทธิ์โหวตได้ 1 ครั้งต่อปีการศึกษา (ไม่ต้องกรอกรหัสนักเรียน)</p>
+        </div>
+        <div class="grid grid-cols-3 gap-4 pt-6 border-t border-white/10 mt-6">
+          <div>
+            <div id="stat-works" class="text-2xl font-bold tabular-nums text-white">-</div>
+            <div class="text-xs text-slate-400">ผลงานทั้งหมด</div>
+          </div>
+          <div>
+            <div id="stat-creators" class="text-2xl font-bold tabular-nums text-white">-</div>
+            <div class="text-xs text-slate-400">ผู้เข้าร่วม</div>
+          </div>
+          <div>
+            <div id="stat-votes" class="text-2xl font-bold tabular-nums text-blue-400">-</div>
+            <div class="text-xs text-slate-400">คะแนนโหวต</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-6">
+      <div class="flex items-center justify-between">
+        <h2 class="text-2xl font-bold text-white">ผลงานที่ได้รับความนิยม</h2>
+        <a href="<?= appUrl ?>?page=gallery" class="text-sm text-blue-400 hover:underline">ดูทั้งหมด</a>
+      </div>
+      <div id="popular-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+    </section>
+
+    <section class="space-y-6">
+      <h2 class="text-2xl font-bold text-white">ผลงานล่าสุด</h2>
+      <div id="latest-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+    </section>
+
+    <section class="space-y-6">
+      <div class="flex items-center justify-between">
+        <h2 class="text-2xl font-bold text-white">TOP 10 ประจำปีการศึกษาปัจจุบัน</h2>
+        <a href="<?= appUrl ?>?page=halloffame" class="text-sm text-blue-400 hover:underline">ดูหอเกียรติยศ</a>
+      </div>
+      <div id="top10-list" class="surface-card divide-y divide-white/10"></div>
+    </section>
+  </main>
+
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#060914]/95 border-t border-white/10 grid grid-cols-4 h-16 items-center text-center text-xs text-slate-300">
+    <a href="<?= appUrl ?>?page=index" class="text-blue-400 font-semibold">หน้าแรก</a>
+    <a href="<?= appUrl ?>?page=gallery">คลังผลงาน</a>
+    <a href="<?= appUrl ?>?page=submit">ส่งผลงาน</a>
+    <a href="<?= appUrl ?>?page=halloffame">Top 10</a>
+  </nav>
+
+  <?!= include('JavaScript'); ?>
+  <script>
+    function renderWorkCard(w) {
+      var thumb = w.thumbnailUrl
+        ? '<img src="' + escapeHtml(w.thumbnailUrl) + '" alt="' + escapeHtml(w.workTitle) + '" class="w-full h-full object-cover" />'
+        : '<div class="w-full h-full flex items-center justify-center bg-slate-900 text-slate-500 text-xs">ไม่มีภาพหน้าปก</div>';
+      return '<article class="surface-card overflow-hidden flex flex-col">' +
+        '<div class="aspect-[4/3] bg-slate-950 relative overflow-hidden">' + thumb +
+          '<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>' +
+          '<div class="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-slate-200">' +
+            '<span>' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + ' · ปี ' + escapeHtml(w.academicYear) + '</span>' +
+            '<span class="tabular-nums font-semibold text-blue-300">' + Number(w.voteCount || 0) + ' โหวต</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="p-4 flex-1 flex flex-col justify-between gap-4">' +
+          '<div>' +
+            '<h3 class="text-base font-semibold text-white line-clamp-2">' + escapeHtml(w.workTitle) + '</h3>' +
+            '<p class="text-xs text-slate-400 mt-1">' + escapeHtml(w.studentName) + '</p>' +
+          '</div>' +
+          '<div class="flex gap-2">' +
+            '<button class="btn-secondary flex-1 text-xs py-2" data-watch="' + escapeHtml(w.workId) + '">รับชมผลงาน</button>' +
+            '<button class="btn-primary flex-1 text-xs py-2" data-vote="' + escapeHtml(w.workId) + '">โหวต</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }
+
+    var workLookup = {};
+    function loadDashboard() {
+      runGas('getDashboardData').then(function (data) {
+        document.getElementById('stat-works').textContent = data.stats.totalWorks;
+        document.getElementById('stat-creators').textContent = data.stats.totalCreators;
+        document.getElementById('stat-votes').textContent = data.stats.totalVotes;
+
+        [data.popularWorks, data.latestWorks, data.yearlyTop10].forEach(function (arr) {
+          (arr || []).forEach(function (w) { workLookup[w.workId] = w; });
+        });
+
+        document.getElementById('popular-grid').innerHTML = (data.popularWorks || []).map(renderWorkCard).join('') || '<p class="text-slate-400 text-sm">ยังไม่มีผลงาน</p>';
+        document.getElementById('latest-grid').innerHTML = (data.latestWorks || []).map(renderWorkCard).join('') || '<p class="text-slate-400 text-sm">ยังไม่มีผลงาน</p>';
+        document.getElementById('top10-list').innerHTML = (data.yearlyTop10 || []).map(function (w, idx) {
+          return '<div class="p-4 flex items-center justify-between gap-4">' +
+            '<div class="flex items-center gap-4 min-w-0">' +
+              '<span class="tabular-nums text-lg font-bold text-blue-400 w-7">#' + (idx + 1) + '</span>' +
+              '<div class="min-w-0">' +
+                '<div class="text-sm font-semibold text-white truncate">' + escapeHtml(w.workTitle) + '</div>' +
+                '<div class="text-xs text-slate-400">' + escapeHtml(w.studentName) + ' · ' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-4 shrink-0">' +
+              '<span class="tabular-nums text-sm font-semibold text-white">' + Number(w.voteCount) + ' โหวต</span>' +
+              '<button class="btn-secondary text-xs py-1.5 px-3" data-watch="' + escapeHtml(w.workId) + '">รับชม</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') || '<div class="p-6 text-sm text-slate-400">ยังไม่มีข้อมูลอันดับในปีการศึกษานี้</div>';
+
+        document.querySelectorAll('[data-watch]').forEach(function (btn) {
+          btn.onclick = function () { openVideoModal(workLookup[btn.getAttribute('data-watch')]); };
+        });
+        document.querySelectorAll('[data-vote]').forEach(function (btn) {
+          btn.onclick = function () { openVoteModal(workLookup[btn.getAttribute('data-vote')]); };
+        });
+      });
+    }
+
+    window.onVoteUpdated = function () { loadDashboard(); };
+    document.addEventListener('DOMContentLoaded', loadDashboard);
+  </script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <?!= include('Style'); ?>
+</head>
+<body class="pb-20 md:pb-0">
+  <header class="nav-header px-4 md:px-8 h-16 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+    <a href="<?= appUrl ?>?page=index" class="font-display text-lg font-bold text-white whitespace-nowrap shrink-0">
+      <?= publicSettings.siteName ?>
+    </a>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
+      <a href="<?= appUrl ?>?page=index" class="hover:text-white whitespace-nowrap">หน้าแรก</a>
+      <a href="<?= appUrl ?>?page=gallery" class="hover:text-white whitespace-nowrap">คลังผลงาน</a>
+      <a href="<?= appUrl ?>?page=halloffame" class="hover:text-white whitespace-nowrap">หอเกียรติยศ</a>
+      <a href="<?= appUrl ?>?page=admin" class="text-white font-medium whitespace-nowrap">ผู้ดูแลระบบ</a>
+    </nav>
+    <a href="<?= appUrl ?>?page=submit" class="btn-primary text-sm">ส่งผลงาน</a>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 md:px-8 py-10">
+    <div id="admin-login-box" class="max-w-md mx-auto surface-card p-8 space-y-5">
+      <h1 class="text-2xl font-bold text-white">เข้าสู่ระบบผู้ดูแลระบบ</h1>
+      <p id="auth-desc" class="text-sm text-slate-400">เฉพาะครูหรือผู้ดูแลกิจกรรมเท่านั้น</p>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+        <input id="admin-pass" type="password" required class="input-field" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ" />
+        <button id="admin-login-btn" type="submit" class="btn-primary w-full">เข้าสู่ระบบ</button>
+      </form>
+    </div>
+
+    <div id="admin-panel" class="hidden space-y-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 class="text-3xl font-bold text-white">ระบบจัดการสำหรับผู้ดูแลระบบ</h1>
+        <button onclick="logoutAdmin()" class="btn-secondary text-sm">ออกจากระบบ</button>
+      </div>
+
+      <div id="admin-works-list" class="surface-card p-6 space-y-4">
+        <h2 class="text-xl font-semibold text-white">รายการผลงานทั้งหมด</h2>
+        <div id="works-table" class="divide-y divide-white/10"></div>
+      </div>
+
+      <div class="surface-card p-6 space-y-4">
+        <h2 class="text-xl font-semibold text-white">ตั้งค่าระบบ (SETTINGS)</h2>
+        <form onsubmit="saveAdminSettings(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ปีการศึกษาปัจจุบัน</label>
+            <input id="set-year" type="text" class="input-field" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ขนาดไฟล์สูงสุด (MB — อย่างน้อย 50 MB)</label>
+            <input id="set-maxmb" type="number" min="50" max="500" class="input-field" />
+          </div>
+          <label class="flex items-center gap-2 text-sm text-slate-200">
+            <input id="set-submit" type="checkbox" /> เปิดรับการส่งผลงาน
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-200">
+            <input id="set-vote" type="checkbox" /> เปิดระบบโหวต
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-200 md:col-span-2">
+            <input id="set-autoyear" type="checkbox" /> เปลี่ยนปีการศึกษาอัตโนมัติตามปฏิทินไทย (พ.ค. เป็นต้นไป)
+          </label>
+          <div class="md:col-span-2">
+            <button type="submit" class="btn-primary">บันทึกการตั้งค่า</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <?!= include('JavaScript'); ?>
+  <script>
+    var adminToken = null;
+    var hasExistingPassword = true;
+
+    document.addEventListener('DOMContentLoaded', function () {
+      runGas('adminAuthStatus').then(function (st) {
+        hasExistingPassword = Boolean(st && st.hasPassword);
+        if (!hasExistingPassword) {
+          document.getElementById('auth-desc').textContent = 'ตั้งรหัสผ่านผู้ดูแลระบบครั้งแรก (อย่างน้อย 6 ตัวอักษร)';
+          document.getElementById('admin-login-btn').textContent = 'ตั้งรหัสผ่านและเข้าสู่ระบบ';
+        }
+      });
+    });
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      var pass = document.getElementById('admin-pass').value;
+      var fn = hasExistingPassword ? 'adminLogin' : 'adminSetupFirstRun';
+      runGas(fn, pass).then(function (res) {
+        if (res && res.success) {
+          adminToken = res.token;
+          document.getElementById('admin-login-box').classList.add('hidden');
+          document.getElementById('admin-panel').classList.remove('hidden');
+          loadAdminData();
+        } else {
+          showToast((res && res.error) || 'เข้าสู่ระบบไม่สำเร็จ', 'error');
+        }
+      });
+    }
+
+    function logoutAdmin() {
+      adminToken = null;
+      document.getElementById('admin-panel').classList.add('hidden');
+      document.getElementById('admin-login-box').classList.remove('hidden');
+    }
+
+    function loadAdminData() {
+      runGas('adminGetOverview', adminToken).then(function (data) {
+        document.getElementById('set-year').value = data.settings.currentAcademicYear || '2569';
+        document.getElementById('set-maxmb').value = data.settings.maxFileSizeMB || 100;
+        document.getElementById('set-submit').checked = Boolean(data.settings.submitOpen);
+        document.getElementById('set-vote').checked = Boolean(data.settings.voteOpen);
+        document.getElementById('set-autoyear').checked = Boolean(data.settings.autoAcademicYear);
+
+        document.getElementById('works-table').innerHTML = (data.works || []).map(function (w) {
+          return '<div class="py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">' +
+            '<div>' +
+              '<div class="font-semibold text-white">' + escapeHtml(w.workTitle) + ' <span class="text-xs text-slate-400">(' + escapeHtml(w.workId) + ')</span></div>' +
+              '<div class="text-xs text-slate-400">' + escapeHtml(w.studentName) + ' · ' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + ' · สถานะ: ' + escapeHtml(w.status) + ' · โหวต: ' + Number(w.voteCount) + '</div>' +
+            '</div>' +
+            '<div class="flex gap-2">' +
+              '<button class="btn-primary text-xs py-1.5 px-3" onclick="setWorkStatus(\'' + escapeHtml(w.workId) + '\', \'Approved\')">อนุมัติ</button>' +
+              '<button class="btn-secondary text-xs py-1.5 px-3" onclick="setWorkStatus(\'' + escapeHtml(w.workId) + '\', \'Rejected\')">ปฏิเสธ</button>' +
+              '<button class="btn-secondary text-xs py-1.5 px-3 text-rose-400" onclick="removeWork(\'' + escapeHtml(w.workId) + '\')">ลบ</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      });
+    }
+
+    function setWorkStatus(workId, status) {
+      runGas('adminUpdateWorkStatus', adminToken, workId, status).then(function () {
+        showToast('อัปเดตสถานะแล้ว', 'success');
+        loadAdminData();
+      });
+    }
+
+    function removeWork(workId) {
+      runGas('adminDeleteWork', adminToken, workId).then(function () {
+        showToast('ลบผลงานแล้ว', 'success');
+        loadAdminData();
+      });
+    }
+
+    function saveAdminSettings(e) {
+      e.preventDefault();
+      var payload = {
+        currentAcademicYear: document.getElementById('set-year').value.trim(),
+        maxFileSizeMB: Number(document.getElementById('set-maxmb').value),
+        submitOpen: document.getElementById('set-submit').checked,
+        voteOpen: document.getElementById('set-vote').checked,
+        autoAcademicYear: document.getElementById('set-autoyear').checked,
+      };
+      runGas('adminUpdateSettings', adminToken, payload).then(function () {
+        showToast('บันทึกการตั้งค่าแล้ว', 'success');
+      });
+    }
+  </script>
+</body>
+</html>

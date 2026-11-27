@@ -1,0 +1,8 @@
+{
+  "name": "Student Video Showcase",
+  "description": "ระบบรวบรวมผลงานวิดีโอนักเรียน พร้อมระบบโหวตด้วยรหัสนักเรียนและจัดอันดับ Top 10",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

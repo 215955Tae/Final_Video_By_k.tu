@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <?!= include('Style'); ?>
+</head>
+<body class="pb-20 md:pb-0">
+  <header class="nav-header px-4 md:px-8 h-16 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+    <a href="<?= appUrl ?>?page=index" class="font-display text-lg font-bold text-white whitespace-nowrap shrink-0">
+      <?= publicSettings.siteName ?>
+    </a>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
+      <a href="<?= appUrl ?>?page=index" class="hover:text-white whitespace-nowrap">หน้าแรก</a>
+      <a href="<?= appUrl ?>?page=gallery" class="hover:text-white whitespace-nowrap">คลังผลงาน</a>
+      <a href="<?= appUrl ?>?page=halloffame" class="text-white font-medium whitespace-nowrap">หอเกียรติยศ</a>
+      <a href="<?= appUrl ?>?page=admin" class="hover:text-white whitespace-nowrap">ผู้ดูแลระบบ</a>
+    </nav>
+    <a href="<?= appUrl ?>?page=submit" class="btn-primary text-sm">ส่งผลงาน</a>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-14">
+    <section class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-3xl font-bold text-white">หอเกียรติยศ (Yearly Top 10)</h1>
+          <p class="text-sm text-slate-400">จัดอันดับผลงานที่ได้คะแนนโหวตสูงสุดประจำปีการศึกษา</p>
+        </div>
+        <select id="hof-year" class="input-field w-48" onchange="loadHallOfFame()">
+          <? (publicSettings.availableYears || []).forEach(function(y) { ?>
+            <option value="<?= y ?>" <?= y === publicSettings.currentAcademicYear ? 'selected' : '' ?>>ปีการศึกษา <?= y ?></option>
+          <? }); ?>
+        </select>
+      </div>
+
+      <div id="rank1-hero"></div>
+      <div id="podium-2-3" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+      <div id="rank-4-10" class="surface-card divide-y divide-white/10"></div>
+    </section>
+
+    <section class="space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-white">ALL-TIME TOP 10 (ตลอดกาล)</h2>
+        <p class="text-sm text-slate-400">อันดับผลงานยอดนิยมตลอดกาลจากทุกปีการศึกษา</p>
+      </div>
+      <div id="alltime-list" class="surface-card divide-y divide-white/10"></div>
+    </section>
+  </main>
+
+  <?!= include('JavaScript'); ?>
+  <script>
+    var hofMap = {};
+    function loadHallOfFame() {
+      var year = document.getElementById('hof-year').value;
+      runGas('getHallOfFame', year).then(function (data) {
+        (data.yearlyTop10 || []).concat(data.allTimeTop10 || []).forEach(function (w) { hofMap[w.workId] = w; });
+
+        var top = data.yearlyTop10 || [];
+        var r1 = top[0];
+        document.getElementById('rank1-hero').innerHTML = r1
+          ? '<div class="surface-card p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">' +
+              '<div class="lg:col-span-6 aspect-video bg-slate-950 rounded-xl overflow-hidden">' +
+                (r1.thumbnailUrl ? '<img src="' + escapeHtml(r1.thumbnailUrl) + '" class="w-full h-full object-cover" />' : '') +
+              '</div>' +
+              '<div class="lg:col-span-6 space-y-3">' +
+                '<div class="text-sm font-semibold text-amber-400">อันดับ 1 · ปีการศึกษา ' + escapeHtml(r1.academicYear) + '</div>' +
+                '<h3 class="text-2xl md:text-3xl font-bold text-white">' + escapeHtml(r1.workTitle) + '</h3>' +
+                '<p class="text-sm text-slate-300">' + escapeHtml(r1.studentName) + ' · ' + escapeHtml(r1.classLevel) + '/' + escapeHtml(r1.room) + '</p>' +
+                '<div class="text-3xl font-bold tabular-nums text-blue-400">' + Number(r1.voteCount) + ' โหวต</div>' +
+                '<button class="btn-primary mt-2" onclick="openVideoModal(hofMap[\'' + escapeHtml(r1.workId) + '\'])">รับชมวิดีโอ</button>' +
+              '</div>' +
+            '</div>'
+          : '<div class="surface-card p-8 text-slate-400 text-sm">ยังไม่มีข้อมูลอันดับในปีการศึกษานี้</div>';
+
+        var podiumHtml = top.slice(1, 3).map(function (w, idx) {
+          return '<div class="surface-card p-6 flex flex-col justify-between gap-4">' +
+            '<div class="space-y-2">' +
+              '<div class="text-sm font-semibold text-blue-400">อันดับ ' + (idx + 2) + '</div>' +
+              '<h4 class="text-xl font-bold text-white">' + escapeHtml(w.workTitle) + '</h4>' +
+              '<p class="text-sm text-slate-400">' + escapeHtml(w.studentName) + ' · ' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + '</p>' +
+            '</div>' +
+            '<div class="flex items-center justify-between pt-3 border-t border-white/10">' +
+              '<span class="text-xl font-bold tabular-nums text-white">' + Number(w.voteCount) + ' โหวต</span>' +
+              '<button class="btn-secondary text-xs" onclick="openVideoModal(hofMap[\'' + escapeHtml(w.workId) + '\'])">รับชมวิดีโอ</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+        document.getElementById('podium-2-3').innerHTML = podiumHtml;
+
+        document.getElementById('rank-4-10').innerHTML = top.slice(3, 10).map(function (w, idx) {
+          return '<div class="p-4 flex items-center justify-between gap-4">' +
+            '<div class="flex items-center gap-4 min-w-0">' +
+              '<span class="tabular-nums font-bold text-slate-400 w-7">#' + (idx + 4) + '</span>' +
+              '<div class="min-w-0">' +
+                '<div class="font-semibold text-white truncate">' + escapeHtml(w.workTitle) + '</div>' +
+                '<div class="text-xs text-slate-400">' + escapeHtml(w.studentName) + ' · ' + escapeHtml(w.classLevel) + '/' + escapeHtml(w.room) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-3 shrink-0">' +
+              '<span class="tabular-nums font-semibold text-blue-400">' + Number(w.voteCount) + '</span>' +
+              '<button class="btn-secondary text-xs py-1.5 px-3" onclick="openVideoModal(hofMap[\'' + escapeHtml(w.workId) + '\'])">รับชม</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        document.getElementById('alltime-list').innerHTML = (data.allTimeTop10 || []).map(function (w, idx) {
+          return '<div class="p-4 flex items-center justify-between gap-4">' +
+            '<div class="flex items-center gap-4 min-w-0">' +
+              '<span class="tabular-nums font-bold text-purple-400 w-7">#' + (idx + 1) + '</span>' +
+              '<div class="min-w-0">' +
+                '<div class="font-semibold text-white truncate">' + escapeHtml(w.workTitle) + '</div>' +
+                '<div class="text-xs text-slate-400">ปีการศึกษา ' + escapeHtml(w.academicYear) + ' · ' + escapeHtml(w.studentName) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-3 shrink-0">' +
+              '<span class="tabular-nums font-semibold text-white">' + Number(w.voteCount) + ' โหวต</span>' +
+              '<button class="btn-secondary text-xs py-1.5 px-3" onclick="openVideoModal(hofMap[\'' + escapeHtml(w.workId) + '\'])">รับชม</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', loadHallOfFame);
+  </script>
+</body>
+</html>

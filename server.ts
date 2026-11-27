@@ -1,0 +1,2063 @@
+import express, { NextFunction, Request, Response } from 'express';
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import multer from 'multer';
+import JSZip from 'jszip';
+import dotenv from 'dotenv';
+import { createServer as createViteServer } from 'vite';
+import { WebSocketServer, WebSocket } from 'ws';
+
+dotenv.config();
+
+const execFileAsync = promisify(execFile);
+
+const ROOT_DIR = process.cwd();
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const DB_FILE = path.join(DATA_DIR, 'showcase-db.json');
+const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
+const GAS_DIR = path.join(ROOT_DIR, 'gas');
+const PORT = Number(process.env.PORT) || 3000;
+
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+type ClassLevel = 'ม.1' | 'ม.2' | 'ม.3' | 'ม.4' | 'ม.5' | 'ม.6';
+type WorkStatus = 'Pending' | 'Approved' | 'Rejected';
+
+interface WorkRecord {
+  workId: string;
+  studentId: string;
+  studentName: string;
+  classLevel: ClassLevel;
+  room: string;
+  academicYear: string;
+  workTitle: string;
+  description: string;
+  members: string;
+  videoUrl: string;
+  thumbnailUrl: string;
+  voteCount: number;
+  status: WorkStatus;
+  submitDate: string;
+  driveFolderPath: string;
+  fileSizeBytes?: number;
+}
+
+interface VoteRecord {
+  voteId: string;
+  studentId: string;
+  workId: string;
+  academicYear: string;
+  voteDate: string;
+  voteStatus: 'Valid' | 'Void';
+}
+
+interface StudentRecord {
+  studentId: string;
+  studentName: string;
+  classLevel: ClassLevel;
+  room: string;
+  academicYear: string;
+  activeStatus: 'Active' | 'Inactive';
+}
+
+interface SystemSettings {
+  siteName: string;
+  currentAcademicYear: string;
+  autoAcademicYear: boolean;
+  driveFolderId: string;
+  spreadsheetId: string;
+  gasWebAppUrl?: string;
+  gasLastSyncAt?: string;
+  gasLastSyncError?: string;
+  maxFileSizeMB: number;
+  submitOpen: boolean;
+  voteOpen: boolean;
+  primaryColor: string;
+  requireStudentVerification: boolean;
+  allowMultipleWorksPerYear: boolean;
+}
+
+interface DatabaseSchema {
+  works: WorkRecord[];
+  votes: VoteRecord[];
+  students: StudentRecord[];
+  settings: SystemSettings;
+  adminCredential: { hash: string; salt: string } | null;
+}
+
+// In-process async lock mirroring Google Apps Script LockService.getScriptLock()
+class AsyncMutex {
+  private queue: Array<() => void> = [];
+  private locked = false;
+
+  async runExclusive<T>(fn: () => Promise<T> | T): Promise<T> {
+    if (this.locked) {
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    }
+    this.locked = true;
+    try {
+      return await fn();
+    } finally {
+      const next = this.queue.shift();
+      if (next) {
+        next();
+      } else {
+        this.locked = false;
+      }
+    }
+  }
+}
+
+const dbLock = new AsyncMutex();
+
+function ensureDir(dirPath: string) {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+}
+
+function sanitizeSegment(input: string): string {
+  return String(input || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._\-\u0E00-\u0E7F ]/g, '')
+    .replace(/\.\./g, '')
+    .slice(0, 64);
+}
+
+function getThaiAcademicYear(date = new Date()): string {
+  const ceYear = date.getFullYear();
+  const month = date.getMonth() + 1; // 1-12 (May = 5)
+  const beYear = month >= 5 ? ceYear + 543 : ceYear + 542;
+  return String(beYear);
+}
+
+function getEffectiveAcademicYear(settings: SystemSettings): string {
+  if (settings.autoAcademicYear) {
+    return getThaiAcademicYear();
+  }
+  return settings.currentAcademicYear || getThaiAcademicYear();
+}
+
+function buildSafeDriveFolderPath(year: string, room: string): string {
+  const cleanYear = sanitizeSegment(year) || getThaiAcademicYear();
+  const cleanRoom = sanitizeSegment(room) || 'M1.1';
+  return `Activities/1. ผลงานปี ${cleanYear}/2. ห้องเรียน ${cleanRoom}`;
+}
+
+function createInitialDatabase(): DatabaseSchema {
+  const starterStudents: StudentRecord[] = [
+    { studentId: '69001', studentName: 'ธนกฤต วัฒนากูล', classLevel: 'ม.6', room: 'M6.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69002', studentName: 'ณัฐณิชา สุขสวัสดิ์', classLevel: 'ม.5', room: 'M5.2', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69003', studentName: 'ปวริศร์ เจริญพร', classLevel: 'ม.4', room: 'M4.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69004', studentName: 'กัญญารัตน์ พิมพ์ใจ', classLevel: 'ม.6', room: 'M6.2', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69005', studentName: 'ภูริชญ์ ศรีธนา', classLevel: 'ม.3', room: 'M3.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69006', studentName: 'อภิชญา มณีรัตน์', classLevel: 'ม.2', room: 'M2.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69007', studentName: 'ศุภกร แสงทอง', classLevel: 'ม.1', room: 'M1.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69008', studentName: 'พิชญาภา อินทร์แก้ว', classLevel: 'ม.6', room: 'M6.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69009', studentName: 'วรเมธ รัตนโชติ', classLevel: 'ม.5', room: 'M5.1', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '69010', studentName: 'ชลธิชา นาควิเชียร', classLevel: 'ม.4', room: 'M4.2', academicYear: '2569', activeStatus: 'Active' },
+    { studentId: '68001', studentName: 'กิตติภพ ดำรงค์', classLevel: 'ม.3', room: 'M3.1', academicYear: '2568', activeStatus: 'Active' },
+    { studentId: '68002', studentName: 'แพรวา จันทร์เพ็ญ', classLevel: 'ม.6', room: 'M6.2', academicYear: '2568', activeStatus: 'Active' },
+    { studentId: '68003', studentName: 'รัชชานนท์ บุญมา', classLevel: 'ม.5', room: 'M5.1', academicYear: '2568', activeStatus: 'Active' },
+    { studentId: '68004', studentName: 'สิริยากร วงศ์สุวรรณ', classLevel: 'ม.4', room: 'M4.1', academicYear: '2568', activeStatus: 'Active' },
+    { studentId: '68005', studentName: 'อธิปัตย์ คงคา', classLevel: 'ม.2', room: 'M2.2', academicYear: '2568', activeStatus: 'Active' },
+  ];
+
+  const starterWorks: WorkRecord[] = [
+    {
+      workId: 'VID-2569-0001',
+      studentId: '69001',
+      studentName: 'ธนกฤต วัฒนากูล',
+      classLevel: 'ม.6',
+      room: 'M6.1',
+      academicYear: '2569',
+      workTitle: 'เสียงสะท้อนในคืนฝนพรำ (Echoes in Rain)',
+      description: 'หนังสั้นแนวดราม่า-ไซไฟ ถ่ายทอดเรื่องราวของนักเรียนชั้นมัธยมปลายที่ค้นพบบันทึกเสียงลึกลับในลานโรงเรียนหลังฝนตก',
+      members: 'ธนกฤต วัฒนากูล, พิชญาภา อินทร์แก้ว, สิรวิชญ์ โชติช่วง',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2569/2. ห้องเรียน M6.1/Videos/VID-2569-0001.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_sci_fi_alley_1795749966079.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2026-11-12T09:30:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2569/2. ห้องเรียน M6.1',
+    },
+    {
+      workId: 'VID-2569-0002',
+      studentId: '69002',
+      studentName: 'ณัฐณิชา สุขสวัสดิ์',
+      classLevel: 'ม.5',
+      room: 'M5.2',
+      academicYear: '2569',
+      workTitle: 'หัตถศิลป์แห่งดินเผา (Hands of Clay)',
+      description: 'สารคดีสั้นถ่ายทอดวิถีช่างปั้นดินเผารุ่นใหม่ที่สืบสานภูมิปัญญาท้องถิ่นผสมผสานกับงานออกแบบร่วมสมัย',
+      members: 'ณัฐณิชา สุขสวัสดิ์, พิมพ์ชนก รุ่งเรือง',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2569/2. ห้องเรียน M5.2/Videos/VID-2569-0002.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_documentary_craft_1795749966863.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2026-11-15T14:20:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2569/2. ห้องเรียน M5.2',
+    },
+    {
+      workId: 'VID-2569-0003',
+      studentId: '69003',
+      studentName: 'ปวริศร์ เจริญพร',
+      classLevel: 'ม.4',
+      room: 'M4.1',
+      academicYear: '2569',
+      workTitle: 'หอดูดาวเหนือเมฆ (The Cliff Observatory)',
+      description: 'แอนิเมชัน 3 มิติประกอบดนตรีออร์เคสตรา เล่าเรื่องการเดินทางตามหาดวงดาวดวงแรกของผู้เฝ้าหอดูดาว',
+      members: 'ปวริศร์ เจริญพร',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2569/2. ห้องเรียน M4.1/Videos/VID-2569-0003.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_observatory_motion_1795749967060.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2026-11-18T11:05:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2569/2. ห้องเรียน M4.1',
+    },
+    {
+      workId: 'VID-2569-0004',
+      studentId: '69005',
+      studentName: 'ภูริชญ์ ศรีธนา',
+      classLevel: 'ม.3',
+      room: 'M3.1',
+      academicYear: '2569',
+      workTitle: 'บทเพลงแห่งหอประชุม (Strings Under Cobalt)',
+      description: 'มิวสิกวิดีโอการแสดงดนตรีอะคูสติกสดของชมรมดนตรีสากล ถ่ายทำแบบ One-Take พร้อมการจัดแสงเวทีเต็มรูปแบบ',
+      members: 'ภูริชญ์ ศรีธนา, อรวรรณ แก้วใส, ภาคิน ทองดี',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2569/2. ห้องเรียน M3.1/Videos/VID-2569-0004.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_auditorium_music_1795749967470.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2026-11-21T16:40:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2569/2. ห้องเรียน M3.1',
+    },
+    {
+      workId: 'VID-2568-0001',
+      studentId: '68001',
+      studentName: 'กิตติภพ ดำรงค์',
+      classLevel: 'ม.3',
+      room: 'M3.1',
+      academicYear: '2568',
+      workTitle: 'แสงสุดท้ายบนดอยสูง (Last Light Horizon)',
+      description: 'สารคดีท่องเที่ยวเชิงอนุรักษ์ บันทึกภาพชีวิตนักเรียนจิตอาสาและธรรมชาติยามเช้าในภาคเหนือ',
+      members: 'กิตติภพ ดำรงค์, ชนาธิป ปรีชา',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2568/2. ห้องเรียน M3.1/Videos/VID-2568-0001.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_observatory_motion_1795749967060.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2025-11-10T10:15:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2568/2. ห้องเรียน M3.1',
+    },
+    {
+      workId: 'VID-2568-0002',
+      studentId: '68002',
+      studentName: 'แพรวา จันทร์เพ็ญ',
+      classLevel: 'ม.6',
+      room: 'M6.2',
+      academicYear: '2568',
+      workTitle: 'จังหวะที่หายไป (Missing Cadence)',
+      description: 'ภาพยนตร์สั้นรางวัลชนะเลิศปี 2568 เรื่องราวความผูกพันของเพื่อนร่วมวงดนตรีในเทอมสุดท้ายก่อนจบการศึกษา',
+      members: 'แพรวา จันทร์เพ็ญ, ธีรภัทร วงศ์ใหญ่',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2568/2. ห้องเรียน M6.2/Videos/VID-2568-0002.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_auditorium_music_1795749967470.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2025-11-14T13:00:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2568/2. ห้องเรียน M6.2',
+    },
+    {
+      workId: 'VID-2568-0003',
+      studentId: '68003',
+      studentName: 'รัชชานนท์ บุญมา',
+      classLevel: 'ม.5',
+      room: 'M5.1',
+      academicYear: '2568',
+      workTitle: 'เวิร์กชอปเซรามิกของยาย (Kiln & Memory)',
+      description: 'ภาพยนตร์สารคดีขนาดสั้นสะท้อนความทรงจำผ่านงานฝีมือเครื่องปั้นดินเผาโบราณ',
+      members: 'รัชชานนท์ บุญมา',
+      videoUrl: '/uploads/Activities/1. ผลงานปี 2568/2. ห้องเรียน M5.1/Videos/VID-2568-0003.mp4',
+      thumbnailUrl: '/src/assets/images/thumb_documentary_craft_1795749966863.jpg',
+      voteCount: 0,
+      status: 'Approved',
+      submitDate: '2025-11-19T08:45:00.000Z',
+      driveFolderPath: 'Activities/1. ผลงานปี 2568/2. ห้องเรียน M5.1',
+    },
+  ];
+
+  // Real persisted initial vote records so counts are 100% derived from VOTES table
+  const starterVotes: VoteRecord[] = [
+    { voteId: 'VOTE-2569-0001', studentId: '69004', workId: 'VID-2569-0001', academicYear: '2569', voteDate: '2026-11-20T10:00:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2569-0002', studentId: '69006', workId: 'VID-2569-0001', academicYear: '2569', voteDate: '2026-11-20T11:10:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2569-0003', studentId: '69007', workId: 'VID-2569-0001', academicYear: '2569', voteDate: '2026-11-21T09:20:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2569-0004', studentId: '69008', workId: 'VID-2569-0002', academicYear: '2569', voteDate: '2026-11-21T14:05:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2569-0005', studentId: '69009', workId: 'VID-2569-0002', academicYear: '2569', voteDate: '2026-11-22T08:30:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2569-0006', studentId: '69010', workId: 'VID-2569-0003', academicYear: '2569', voteDate: '2026-11-22T15:12:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2568-0001', studentId: '68004', workId: 'VID-2568-0002', academicYear: '2568', voteDate: '2025-11-20T10:00:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2568-0002', studentId: '68005', workId: 'VID-2568-0002', academicYear: '2568', voteDate: '2025-11-20T11:15:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2568-0003', studentId: '68002', workId: 'VID-2568-0001', academicYear: '2568', voteDate: '2025-11-21T09:30:00.000Z', voteStatus: 'Valid' },
+    { voteId: 'VOTE-2568-0004', studentId: '68003', workId: 'VID-2568-0001', academicYear: '2568', voteDate: '2025-11-21T12:40:00.000Z', voteStatus: 'Valid' },
+  ];
+
+  const db: DatabaseSchema = {
+    works: starterWorks,
+    votes: starterVotes,
+    students: starterStudents,
+    settings: {
+      siteName: 'Student Video Showcase',
+      currentAcademicYear: getThaiAcademicYear(),
+      autoAcademicYear: true,
+      driveFolderId: '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d',
+      spreadsheetId: 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS',
+      gasWebAppUrl: '',
+      maxFileSizeMB: 100,
+      submitOpen: true,
+      voteOpen: true,
+      primaryColor: '#2563EB',
+      requireStudentVerification: true,
+      allowMultipleWorksPerYear: false,
+    },
+    adminCredential: null,
+  };
+
+  reconcileVoteCounts(db);
+  return db;
+}
+
+function reconcileVoteCounts(db: DatabaseSchema) {
+  const counts = new Map<string, number>();
+  for (const vote of db.votes) {
+    if (vote.voteStatus === 'Valid') {
+      counts.set(vote.workId, (counts.get(vote.workId) || 0) + 1);
+    }
+  }
+  for (const work of db.works) {
+    work.voteCount = counts.get(work.workId) || 0;
+  }
+}
+
+function readDb(): DatabaseSchema {
+  ensureDir(DATA_DIR);
+  if (!fs.existsSync(DB_FILE)) {
+    const initial = createInitialDatabase();
+    writeDb(initial);
+    return initial;
+  }
+  const raw = fs.readFileSync(DB_FILE, 'utf-8');
+  const parsed = JSON.parse(raw) as DatabaseSchema;
+  if (parsed.settings && typeof parsed.settings.autoAcademicYear !== 'boolean') {
+    parsed.settings.autoAcademicYear = true;
+  }
+  if (parsed.settings && typeof parsed.settings.gasWebAppUrl !== 'string') {
+    parsed.settings.gasWebAppUrl = '';
+  }
+  reconcileVoteCounts(parsed);
+  return parsed;
+}
+
+function writeDb(db: DatabaseSchema) {
+  ensureDir(DATA_DIR);
+  const tmpFile = `${DB_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, DB_FILE);
+}
+
+function toPublicWork(work: WorkRecord) {
+  return {
+    workId: work.workId,
+    studentName: work.studentName,
+    classLevel: work.classLevel,
+    room: work.room,
+    academicYear: work.academicYear,
+    workTitle: work.workTitle,
+    description: work.description,
+    members: work.members,
+    videoUrl: work.videoUrl,
+    thumbnailUrl: work.thumbnailUrl,
+    voteCount: work.voteCount,
+    status: work.status,
+    submitDate: work.submitDate,
+    driveFolderPath: work.driveFolderPath,
+  };
+}
+
+function toPublicSettings(db: DatabaseSchema) {
+  const effectiveYear = getEffectiveAcademicYear(db.settings);
+  const yearsSet = new Set<string>([effectiveYear, '2568', '2569']);
+  const roomsSet = new Set<string>();
+  for (const w of db.works) {
+    yearsSet.add(w.academicYear);
+    if (w.room) roomsSet.add(w.room);
+  }
+  for (const s of db.students) {
+    yearsSet.add(s.academicYear);
+    if (s.room) roomsSet.add(s.room);
+  }
+  return {
+    siteName: db.settings.siteName,
+    currentAcademicYear: effectiveYear,
+    autoAcademicYear: Boolean(db.settings.autoAcademicYear),
+    maxFileSizeMB: db.settings.maxFileSizeMB,
+    submitOpen: db.settings.submitOpen,
+    voteOpen: db.settings.voteOpen,
+    primaryColor: db.settings.primaryColor,
+    requireStudentVerification: db.settings.requireStudentVerification,
+    allowMultipleWorksPerYear: db.settings.allowMultipleWorksPerYear,
+    availableYears: Array.from(yearsSet).sort((a, b) => b.localeCompare(a)),
+    availableRooms: Array.from(roomsSet).sort(),
+  };
+}
+
+function isValidGasUrl(url: string): boolean {
+  const clean = String(url || '').trim();
+  return /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/.test(clean);
+}
+
+async function callGasBridge(
+  gasWebAppUrl: string,
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  if (!isValidGasUrl(gasWebAppUrl)) {
+    throw new Error('URL ของ Google Apps Script ไม่ถูกต้อง (ต้องเป็นลิงก์ .../exec)');
+  }
+  const res = await fetch(gasWebAppUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow',
+  });
+  const text = await res.text();
+  if (!text || text.trim().startsWith('<')) {
+    throw new Error(
+      'Google Apps Script ตอบกลับเป็นหน้า HTML (กรุณาตรวจสอบว่าได้ Deploy เป็น Web App แบบ Execute as: Me และ Who has access: Anyone พร้อมอัปเดต Code.gs เวอร์ชันล่าสุดแล้ว)'
+    );
+  }
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error('ไม่สามารถอ่านผลลัพธ์ JSON จาก Google Apps Script ได้');
+  }
+  if (json.success === false) {
+    throw new Error(String(json.error || 'Google Apps Script แจ้งข้อผิดพลาด'));
+  }
+  return json;
+}
+
+async function uploadFileToDriveResumable(uploadUrl: string, filePath: string): Promise<string> {
+  const totalSize = fs.statSync(filePath).size;
+  const chunkSize = 8 * 1024 * 1024; // 8 MB (multiple of 256 KB required by Google Drive)
+  const fd = fs.openSync(filePath, 'r');
+  let offset = 0;
+
+  try {
+    while (offset < totalSize) {
+      const length = Math.min(chunkSize, totalSize - offset);
+      const buf = Buffer.allocUnsafe(length);
+      fs.readSync(fd, buf, 0, length, offset);
+      const end = offset + length - 1;
+
+      const res = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'video/mp4',
+          'Content-Length': String(length),
+          'Content-Range': `bytes ${offset}-${end}/${totalSize}`,
+        },
+        body: buf,
+      });
+
+      if (res.status === 308) {
+        offset += length;
+        continue;
+      }
+
+      if (res.ok) {
+        const data = (await res.json()) as { id?: string };
+        if (!data.id) {
+          throw new Error('Google Drive ไม่ได้ส่ง File ID กลับมา');
+        }
+        return data.id;
+      }
+
+      const errText = await res.text().catch(() => '');
+      throw new Error(`อัปโหลดไฟล์เข้า Google Drive ไม่สำเร็จ (HTTP ${res.status}): ${errText.slice(0, 150)}`);
+    }
+    throw new Error('อัปโหลดไฟล์เข้า Google Drive ไม่สมบูรณ์');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function resolveLocalAssetPath(urlPath: string): string | null {
+  if (!urlPath) return null;
+  if (urlPath.startsWith('/uploads/')) {
+    const rel = urlPath.replace(/^\/uploads\//, '');
+    const resolved = path.resolve(UPLOADS_DIR, rel);
+    if (resolved.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(resolved)) {
+      return resolved;
+    }
+  }
+  if (urlPath.startsWith('/src/assets/')) {
+    const rel = urlPath.replace(/^\//, '');
+    const resolved = path.resolve(ROOT_DIR, rel);
+    const assetsRoot = path.resolve(ROOT_DIR, 'src/assets');
+    if (resolved.startsWith(assetsRoot + path.sep) && fs.existsSync(resolved)) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
+async function recordGasSyncResult(errorMsg: string) {
+  await dbLock.runExclusive(() => {
+    const db = readDb();
+    db.settings.gasLastSyncAt = new Date().toISOString();
+    db.settings.gasLastSyncError = errorMsg;
+    writeDb(db);
+  });
+}
+
+async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
+  if (!settings.gasWebAppUrl || !isValidGasUrl(settings.gasWebAppUrl)) return;
+
+  try {
+    const payload: Record<string, unknown> = {
+      action: 'syncWork',
+      spreadsheetId: settings.spreadsheetId,
+      driveFolderId: settings.driveFolderId,
+      work,
+    };
+
+    const localVideoPath = resolveLocalAssetPath(work.videoUrl);
+    if (localVideoPath) {
+      const videoSize = fs.statSync(localVideoPath).size;
+      if (videoSize > 0 && videoSize <= 18 * 1024 * 1024) {
+        payload.videoBase64 = fs.readFileSync(localVideoPath).toString('base64');
+      } else if (videoSize > 18 * 1024 * 1024) {
+        const initResp = await callGasBridge(settings.gasWebAppUrl, {
+          action: 'initDriveUpload',
+          spreadsheetId: settings.spreadsheetId,
+          driveFolderId: settings.driveFolderId,
+          academicYear: work.academicYear,
+          room: work.room,
+          workId: work.workId,
+          fileSize: videoSize,
+        });
+        const uploadUrl = String(initResp.uploadUrl || '');
+        if (uploadUrl) {
+          payload.uploadedVideoFileId = await uploadFileToDriveResumable(uploadUrl, localVideoPath);
+        }
+      }
+    }
+
+    const localThumbPath = resolveLocalAssetPath(work.thumbnailUrl);
+    if (localThumbPath) {
+      const thumbSize = fs.statSync(localThumbPath).size;
+      if (thumbSize > 0 && thumbSize <= 5 * 1024 * 1024) {
+        const ext = path.extname(localThumbPath).toLowerCase();
+        payload.thumbBase64 = fs.readFileSync(localThumbPath).toString('base64');
+        payload.thumbMime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      }
+    }
+
+    await callGasBridge(settings.gasWebAppUrl, payload);
+    await recordGasSyncResult('');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await recordGasSyncResult(msg);
+    throw err;
+  }
+}
+
+async function syncVoteToGas(vote: VoteRecord, voteCount: number, settings: SystemSettings) {
+  if (!settings.gasWebAppUrl || !isValidGasUrl(settings.gasWebAppUrl)) return;
+
+  try {
+    await callGasBridge(settings.gasWebAppUrl, {
+      action: 'syncVote',
+      spreadsheetId: settings.spreadsheetId,
+      driveFolderId: settings.driveFolderId,
+      vote,
+      voteCount,
+    });
+    await recordGasSyncResult('');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await recordGasSyncResult(msg);
+    throw err;
+  }
+}
+
+async function generateStarterVideosIfNeeded() {
+  const db = readDb();
+  for (const work of db.works) {
+    if (!work.videoUrl.startsWith('/uploads/')) continue;
+    const relPath = work.videoUrl.replace(/^\/uploads\//, '');
+    const fullVideoPath = path.join(UPLOADS_DIR, relPath);
+    if (fs.existsSync(fullVideoPath)) continue;
+
+    ensureDir(path.dirname(fullVideoPath));
+    const thumbRel = work.thumbnailUrl.replace(/^\//, '');
+    const sourceImage = path.join(ROOT_DIR, thumbRel);
+    if (!fs.existsSync(sourceImage)) continue;
+
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-loop', '1',
+        '-i', sourceImage,
+        '-f', 'lavfi',
+        '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
+        '-t', '4',
+        '-vf', 'scale=800:600,zoompan=z=\'min(zoom+0.0015,1.15)\':d=100:s=640x480',
+        '-c:v', 'libx264',
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-shortest',
+        '-movflags', '+faststart',
+        fullVideoPath,
+      ]);
+    } catch {
+      // If ffmpeg fails in any environment, skip silently; HTML5 player still renders poster
+    }
+  }
+}
+
+// Auth helpers
+function hashPassword(password: string, salt?: string) {
+  const useSalt = salt || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, useSalt, 64).toString('hex');
+  return { hash, salt: useSalt };
+}
+
+function verifyPassword(password: string, stored: { hash: string; salt: string }): boolean {
+  const candidate = crypto.scryptSync(password, stored.salt, 64);
+  const target = Buffer.from(stored.hash, 'hex');
+  if (candidate.length !== target.length) return false;
+  return crypto.timingSafeEqual(candidate, target);
+}
+
+function verifyEnvPasscode(candidate: string, envPasscode: string): boolean {
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(envPasscode).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function issueAdminToken(): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      role: 'admin',
+      exp: Date.now() + 1000 * 60 * 60 * 12, // 12h
+      nonce: crypto.randomBytes(8).toString('hex'),
+    })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token: string | undefined): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
+    return decoded.role === 'admin' && typeof decoded.exp === 'number' && decoded.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
+  if (!verifyAdminToken(token)) {
+    res.status(401).json({ error: 'ไม่มีสิทธิ์เข้าถึง กรุณาเข้าสู่ระบบผู้ดูแลระบบ' });
+    return;
+  }
+  next();
+}
+
+const GAS_FILE_MANIFEST: Array<{ filename: string; description: string }> = [
+  { filename: 'Code.gs', description: 'Google Apps Script Backend (Drive, Sheets, LockService Voting, Admin API)' },
+  { filename: 'Index.html', description: 'หน้าแรกและ Dashboard พร้อมสถิติและ Top 10' },
+  { filename: 'Submit.html', description: 'หน้าส่งผลงานวิดีโอ MP4 และภาพหน้าปก' },
+  { filename: 'Gallery.html', description: 'หน้าคลังผลงานทั้งหมด พร้อมตัวกรองหลายเงื่อนไข' },
+  { filename: 'HallOfFame.html', description: 'หน้าหอเกียรติยศ Yearly Top 10 และ All-Time Top 10' },
+  { filename: 'Admin.html', description: 'หน้าผู้ดูแลระบบ จัดการผลงาน นักเรียน โหวต และตั้งค่า' },
+  { filename: 'Style.html', description: 'สไตล์ CSS Dark Navy / Electric Blue / Purple Accent' },
+  { filename: 'JavaScript.html', description: 'Client-side JavaScript, Modals, Vote Lock และ XSS Protection' },
+  { filename: 'README.md', description: 'คู่มือการติดตั้ง Google Sheets, Drive, Apps Script และการทดสอบ' },
+];
+
+async function startServer() {
+  ensureDir(DATA_DIR);
+  ensureDir(UPLOADS_DIR);
+  await generateStarterVideosIfNeeded();
+
+  const app = express();
+  app.use(express.json({ limit: '4mb' }));
+  app.use(express.text({ type: 'text/plain', limit: '4mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '4mb' }));
+
+  // Serve uploaded videos & thumbnails cleanly
+  app.use('/uploads', express.static(UPLOADS_DIR));
+
+  // Public Dashboard
+  app.get('/api/dashboard', (_req, res) => {
+    const db = readDb();
+    const approved = db.works.filter((w) => w.status === 'Approved');
+    const currentYear = getEffectiveAcademicYear(db.settings);
+    const creatorsSet = new Set(approved.map((w) => `${w.studentId}-${w.academicYear}`));
+    const totalVotes = db.votes.filter((v) => v.voteStatus === 'Valid').length;
+
+    const popularWorks = [...approved]
+      .sort((a, b) => b.voteCount - a.voteCount || b.submitDate.localeCompare(a.submitDate))
+      .slice(0, 3)
+      .map(toPublicWork);
+
+    const latestWorks = [...approved]
+      .sort((a, b) => b.submitDate.localeCompare(a.submitDate))
+      .slice(0, 4)
+      .map(toPublicWork);
+
+    const yearlyTop10 = approved
+      .filter((w) => w.academicYear === currentYear)
+      .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
+      .slice(0, 10)
+      .map(toPublicWork);
+
+    res.json({
+      settings: toPublicSettings(db),
+      stats: {
+        totalWorks: approved.length,
+        totalCreators: creatorsSet.size,
+        totalVotes,
+        currentYear,
+      },
+      popularWorks,
+      latestWorks,
+      yearlyTop10,
+    });
+  });
+
+  // Public Gallery with multi-condition filters & pagination (also supports ?op=s|p|f upload fallback)
+  app.get('/api/works', (req, res, next) => {
+    const op = String(req.query.op || '');
+    if (op === 's') {
+      void handleSessionInit(req, res);
+      return;
+    }
+    if (op === 'p') {
+      handleChunkPart(req, res);
+      return;
+    }
+    if (op === 'f') {
+      void handleSubmitSave(req, res);
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/works', (req, res) => {
+    const db = readDb();
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const classLevel = String(req.query.classLevel || '').trim();
+    const room = String(req.query.room || '').trim();
+    const academicYear = String(req.query.academicYear || '').trim();
+    const sort = String(req.query.sort || 'latest');
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 9));
+
+    let list = db.works.filter((w) => w.status === 'Approved');
+
+    if (search) {
+      list = list.filter(
+        (w) =>
+          w.workTitle.toLowerCase().includes(search) ||
+          w.studentName.toLowerCase().includes(search) ||
+          w.members.toLowerCase().includes(search) ||
+          w.workId.toLowerCase().includes(search)
+      );
+    }
+    if (classLevel && classLevel !== 'ALL') {
+      list = list.filter((w) => w.classLevel === classLevel);
+    }
+    if (room && room !== 'ALL') {
+      list = list.filter((w) => w.room.toLowerCase() === room.toLowerCase());
+    }
+    if (academicYear && academicYear !== 'ALL') {
+      list = list.filter((w) => w.academicYear === academicYear);
+    }
+
+    if (sort === 'votes') {
+      list.sort((a, b) => b.voteCount - a.voteCount || b.submitDate.localeCompare(a.submitDate));
+    } else {
+      list.sort((a, b) => b.submitDate.localeCompare(a.submitDate));
+    }
+
+    const total = list.length;
+    const start = (page - 1) * limit;
+    const items = list.slice(start, start + limit).map(toPublicWork);
+
+    res.json({
+      items,
+      total,
+      page,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      settings: toPublicSettings(db),
+    });
+  });
+
+  // Public Hall of Fame (Yearly Top 10 & All-Time Top 10 computed directly from VOTES)
+  app.get('/api/hall-of-fame', (req, res) => {
+    const db = readDb();
+    const pubSettings = toPublicSettings(db);
+    const selectedYear = String(req.query.year || pubSettings.currentAcademicYear);
+    const approved = db.works.filter((w) => w.status === 'Approved');
+
+    const voteMap = new Map<string, number>();
+    for (const v of db.votes) {
+      if (v.voteStatus === 'Valid') {
+        voteMap.set(v.workId, (voteMap.get(v.workId) || 0) + 1);
+      }
+    }
+
+    const yearlyTop10 = approved
+      .filter((w) => w.academicYear === selectedYear)
+      .map((w) => ({ ...toPublicWork(w), voteCount: voteMap.get(w.workId) || 0 }))
+      .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
+      .slice(0, 10);
+
+    const allTimeTop10 = approved
+      .map((w) => {
+        const total = voteMap.get(w.workId) || 0;
+        return { ...toPublicWork(w), voteCount: total, totalAllTimeVotes: total };
+      })
+      .sort((a, b) => b.totalAllTimeVotes - a.totalAllTimeVotes || a.submitDate.localeCompare(b.submitDate))
+      .slice(0, 10);
+
+    res.json({
+      selectedYear,
+      availableYears: pubSettings.availableYears,
+      yearlyTop10,
+      allTimeTop10,
+    });
+  });
+
+  // Public settings
+  app.get('/api/settings/public', (_req, res) => {
+    const db = readDb();
+    res.json(toPublicSettings(db));
+  });
+
+  // Configure multer temporary storage, then move into exact Drive-mirroring folder hierarchy
+  const tempUploadDir = path.join(UPLOADS_DIR, '_tmp');
+  ensureDir(tempUploadDir);
+  const upload = multer({
+    dest: tempUploadDir,
+    limits: { fileSize: 500 * 1024 * 1024 }, // Hard safety ceiling; dynamic limit checked against SETTINGS.maxFileSizeMB
+  });
+
+  const CHUNK_SIZE_BYTES = 256 * 1024; // 256 KB raw (~342 KB Base64url JSON) stays strictly under 512 KB proxy/WAF limits
+
+  const extractPayload = (req: Request): Record<string, unknown> => {
+    if (req.method === 'GET') {
+      if (typeof req.query.p === 'string') {
+        try {
+          return JSON.parse(Buffer.from(req.query.p, 'base64url').toString('utf8'));
+        } catch {
+          return {};
+        }
+      }
+      if (typeof req.query.op === 'string') {
+        return {
+          kind: req.query.k,
+          studentName: req.query.sn,
+          studentId: req.query.sid,
+          classLevel: req.query.cl,
+          room: req.query.rm,
+          academicYear: req.query.yr,
+          workTitle: req.query.wt,
+          description: req.query.ds,
+          members: req.query.mb,
+          fileName: req.query.fn,
+          fileSize: req.query.fs,
+          chunkSizeBytes: req.query.cs,
+          uploadedVideoId: req.query.vid,
+          uploadedThumbId: req.query.tid,
+        };
+      }
+    }
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        return {};
+      }
+    }
+    return (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  };
+
+  const createUploadSession = (
+    body: Record<string, unknown>
+  ): { status: number; body: Record<string, unknown> } => {
+    const db = readDb();
+    if (!db.settings.submitOpen) {
+      return { status: 403, body: { error: 'ระบบปิดรับการส่งผลงานชั่วคราว' } };
+    }
+
+    const kind = String(body.kind || 'video');
+    const fileName = String(body.fileName || '').trim();
+    const fileSize = Number(body.fileSize || 0);
+    const reqChunkSize = Number(body.chunkSizeBytes || CHUNK_SIZE_BYTES);
+    const usedChunkSize =
+      Number.isFinite(reqChunkSize) && reqChunkSize >= 1024 && reqChunkSize <= 1024 * 1024
+        ? Math.floor(reqChunkSize)
+        : CHUNK_SIZE_BYTES;
+
+    if (kind === 'thumb') {
+      const lower = fileName.toLowerCase();
+      if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg') && !lower.endsWith('.png') && !lower.endsWith('.webp')) {
+        return { status: 400, body: { error: 'ภาพหน้าปกต้องเป็นไฟล์ JPG, PNG หรือ WebP เท่านั้น' } };
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > 5 * 1024 * 1024) {
+        return { status: 400, body: { error: 'ขนาดภาพหน้าปกต้องไม่เกิน 5 MB' } };
+      }
+    } else {
+      const studentName = String(body.studentName || '').trim();
+      const studentId = String(body.studentId || '').trim();
+      const classLevel = String(body.classLevel || '').trim() as ClassLevel;
+      const room = sanitizeSegment(String(body.room || '').trim());
+      const academicYear = sanitizeSegment(String(body.academicYear || getEffectiveAcademicYear(db.settings)).trim());
+      const workTitle = String(body.workTitle || '').trim();
+      const description = String(body.description || '').trim();
+
+      const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+      if (!studentName || !studentId || !validClasses.includes(classLevel) || !room || !academicYear || !workTitle || !description) {
+        return { status: 400, body: { error: 'กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน' } };
+      }
+
+      if (!fileName.toLowerCase().endsWith('.mp4')) {
+        return { status: 400, body: { error: 'รองรับเฉพาะไฟล์วิดีโอสกุล .MP4 เท่านั้น' } };
+      }
+
+      const maxBytes = db.settings.maxFileSizeMB * 1024 * 1024;
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
+        return { status: 400, body: { error: `ขนาดไฟล์วิดีโอเกินกำหนดสูงสุด (${db.settings.maxFileSizeMB} MB)` } };
+      }
+
+      const checkStudentEligibility = (
+        targetDb: DatabaseSchema,
+        sid: string,
+        year: string,
+        actionLabel: 'ส่งผลงาน' | 'โหวต'
+      ): { ok: true } | { ok: false; error: string } => {
+        const studentRecord = targetDb.students.find(
+          (s) => s.studentId === sid && s.academicYear === year
+        );
+        if (studentRecord) {
+          if (studentRecord.activeStatus !== 'Active') {
+            return {
+              ok: false,
+              error: `รหัสนักเรียนนี้ถูกระงับสิทธิ์การ${actionLabel}ชั่วคราว`,
+            };
+          }
+          return { ok: true };
+        }
+        const isRangeFiveDigit =
+          /^\d{5}$/.test(sid) && Number(sid) >= 10000 && Number(sid) <= 50000;
+        if (isRangeFiveDigit) {
+          return { ok: true };
+        }
+        return {
+          ok: false,
+          error: `รหัสนักเรียน ${sid} ไม่มีสิทธิ์ (กรุณากรอกรหัส 5 หลัก ตั้งแต่ 10000–50000 หรือรหัสที่มีในรายชื่อปีการศึกษา ${year})`,
+        };
+      };
+
+      if (db.settings.requireStudentVerification) {
+        const eligibility = checkStudentEligibility(db, studentId, academicYear, 'ส่งผลงาน');
+        if (!eligibility.ok) {
+          return { status: 403, body: { error: eligibility.error } };
+        }
+      }
+
+      const sameTitleDup = db.works.some(
+        (w) =>
+          w.studentId === studentId &&
+          w.academicYear === academicYear &&
+          w.workTitle.trim().toLowerCase() === workTitle.toLowerCase()
+      );
+      if (sameTitleDup) {
+        return { status: 409, body: { error: 'คุณได้ส่งผลงานชื่อนี้ในปีการศึกษานี้ไปแล้ว' } };
+      }
+
+      if (!db.settings.allowMultipleWorksPerYear) {
+        const alreadySubmitted = db.works.some(
+          (w) => w.studentId === studentId && w.academicYear === academicYear && w.status !== 'Rejected'
+        );
+        if (alreadySubmitted) {
+          return { status: 409, body: { error: `รหัสนักเรียน ${studentId} ได้ส่งผลงานในปีการศึกษา ${academicYear} แล้ว` } };
+        }
+      }
+    }
+
+    // Prune stale incomplete chunk upload sessions older than 1 hour
+    const cutoff = Date.now() - 60 * 60 * 1000;
+    for (const entry of fs.readdirSync(tempUploadDir)) {
+      if (!/^[a-f0-9]{32}$/.test(entry)) continue;
+      const entryDir = path.join(tempUploadDir, entry);
+      try {
+        if (fs.statSync(entryDir).mtimeMs < cutoff) {
+          fs.rmSync(entryDir, { recursive: true, force: true });
+        }
+      } catch {
+        // ignore concurrent cleanup
+      }
+    }
+
+    const uploadId = crypto.randomBytes(16).toString('hex');
+    const sessionDir = path.resolve(tempUploadDir, uploadId);
+    if (!sessionDir.startsWith(tempUploadDir + path.sep)) {
+      return { status: 400, body: { error: 'ไม่สามารถสร้างเซสชันอัปโหลดได้' } };
+    }
+    ensureDir(sessionDir);
+    fs.writeFileSync(
+      path.join(sessionDir, 'meta.json'),
+      JSON.stringify({ kind, fileName, fileSize, totalChunks: Math.ceil(fileSize / usedChunkSize), createdAt: Date.now() })
+    );
+
+    return { status: 200, body: { uploadId, chunkSizeBytes: usedChunkSize } };
+  };
+
+  const saveChunkBuffer = (
+    uploadId: string,
+    chunkIndex: number,
+    chunkBuffer: Buffer | null
+  ): { status: number; body: Record<string, unknown> } => {
+    if (!/^[a-f0-9]{32}$/.test(uploadId) || !Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 200000) {
+      return { status: 400, body: { error: 'ข้อมูลชิ้นส่วนไฟล์ไม่ถูกต้อง' } };
+    }
+
+    const sessionDir = path.resolve(tempUploadDir, uploadId);
+    if (!sessionDir.startsWith(tempUploadDir + path.sep) || !fs.existsSync(sessionDir)) {
+      return { status: 404, body: { error: 'ไม่พบเซสชันอัปโหลด กรุณาลองส่งใหม่อีกครั้ง' } };
+    }
+
+    if (!chunkBuffer || chunkBuffer.length === 0) {
+      return { status: 400, body: { error: 'ไม่พบข้อมูลไฟล์ในชิ้นส่วนนี้' } };
+    }
+
+    const chunkPath = path.join(sessionDir, `chunk_${String(chunkIndex).padStart(5, '0')}.part`);
+    fs.writeFileSync(chunkPath, chunkBuffer);
+    return { status: 200, body: { ok: true, chunkIndex } };
+  };
+
+  // Step 1 of chunked upload: validate metadata, student eligibility, and size before transferring bytes
+  const handleSessionInit = async (req: Request, res: Response) => {
+    try {
+      const result = createUploadSession(extractPayload(req));
+      res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error('Upload init error:', err);
+      res.status(500).json({ error: 'ไม่สามารถเริ่มต้นการอัปโหลดได้' });
+    }
+  };
+
+  const maybeFormFields = (req: Request, res: Response, next: NextFunction) => {
+    const ct = String(req.headers['content-type'] || '');
+    if (ct.startsWith('multipart/form-data')) {
+      upload.none()(req, res, next);
+      return;
+    }
+    next();
+  };
+
+  app.post(['/api/upload/init', '/api/works/session'], maybeFormFields, handleSessionInit);
+  app.put(['/api/upload/init', '/api/works/session'], handleSessionInit);
+  app.get(['/api/upload/init', '/api/works/session'], handleSessionInit);
+
+  // Step 2 of chunked upload: receive a chunk via JSON/text/urlencoded/FormData/octet-stream/GET
+  const handleChunkPart = (req: Request, res: Response) => {
+    const isRawBuffer = Buffer.isBuffer(req.body);
+    const body = isRawBuffer ? {} : extractPayload(req);
+    const uploadId = String(
+      isRawBuffer ? req.query.uploadId || '' : req.method === 'GET' ? req.query.u || '' : body.uploadId || ''
+    ).trim();
+    const chunkIndex = Number(
+      isRawBuffer ? req.query.chunkIndex : req.method === 'GET' ? req.query.i : body.chunkIndex
+    );
+
+    let chunkBuffer: Buffer | null = null;
+    if (isRawBuffer) {
+      chunkBuffer = req.body;
+    } else if (req.method === 'GET' && typeof req.query.h === 'string' && req.query.h.length > 0) {
+      chunkBuffer = Buffer.from(req.query.h, 'hex');
+    } else if (req.method === 'GET' && typeof req.query.d === 'string' && req.query.d.length > 0) {
+      const enc = req.query.e === 'base64' ? 'base64' : 'base64url';
+      chunkBuffer = Buffer.from(req.query.d, enc);
+    } else if (typeof body.data === 'string' && body.data.length > 0) {
+      const enc = body.encoding === 'base64url' ? 'base64url' : 'base64';
+      chunkBuffer = Buffer.from(body.data, enc);
+    }
+
+    const result = saveChunkBuffer(uploadId, chunkIndex, chunkBuffer);
+    res.status(result.status).json(result.body);
+  };
+
+  app.post(
+    ['/api/upload/chunk', '/api/works/part'],
+    express.raw({ type: 'application/octet-stream', limit: '4mb' }),
+    maybeFormFields,
+    handleChunkPart
+  );
+  app.put(['/api/upload/chunk', '/api/works/part'], handleChunkPart);
+  app.get(['/api/upload/chunk', '/api/works/part'], handleChunkPart);
+
+  const finalizeWorkSubmission = async (
+    body: Record<string, unknown>,
+    videoFile?: Express.Multer.File,
+    thumbFile?: Express.Multer.File
+  ): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const uploadedVideoId = String(body.uploadedVideoId || '').trim();
+    const uploadedThumbId = String(body.uploadedThumbId || '').trim();
+    let chunkSessionDir: string | null = null;
+    let thumbSessionDir: string | null = null;
+
+    if (uploadedVideoId && /^[a-f0-9]{32}$/.test(uploadedVideoId)) {
+      const resolved = path.resolve(tempUploadDir, uploadedVideoId);
+      if (resolved.startsWith(tempUploadDir + path.sep) && fs.existsSync(resolved)) {
+        chunkSessionDir = resolved;
+      }
+    }
+    if (uploadedThumbId && /^[a-f0-9]{32}$/.test(uploadedThumbId)) {
+      const resolved = path.resolve(tempUploadDir, uploadedThumbId);
+      if (resolved.startsWith(tempUploadDir + path.sep) && fs.existsSync(resolved)) {
+        thumbSessionDir = resolved;
+      }
+    }
+
+    const cleanupTemp = () => {
+      if (videoFile && fs.existsSync(videoFile.path)) fs.unlinkSync(videoFile.path);
+      if (thumbFile && fs.existsSync(thumbFile.path)) fs.unlinkSync(thumbFile.path);
+      if (chunkSessionDir && fs.existsSync(chunkSessionDir)) {
+        fs.rmSync(chunkSessionDir, { recursive: true, force: true });
+      }
+      if (thumbSessionDir && fs.existsSync(thumbSessionDir)) {
+        fs.rmSync(thumbSessionDir, { recursive: true, force: true });
+      }
+    };
+
+    try {
+      const result = await dbLock.runExclusive(() => {
+        const db = readDb();
+        if (!db.settings.submitOpen) {
+          return { status: 403, body: { error: 'ระบบปิดรับการส่งผลงานชั่วคราว' } };
+        }
+
+        const studentName = String(body.studentName || '').trim();
+        const studentId = String(body.studentId || '').trim();
+        const classLevel = String(body.classLevel || '').trim() as ClassLevel;
+        const room = sanitizeSegment(String(body.room || '').trim());
+        const academicYear = sanitizeSegment(String(body.academicYear || getEffectiveAcademicYear(db.settings)).trim());
+        const workTitle = String(body.workTitle || '').trim();
+        const description = String(body.description || '').trim();
+        const members = String(body.members || '').trim();
+
+        const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+        if (!studentName || !studentId || !validClasses.includes(classLevel) || !room || !academicYear || !workTitle || !description) {
+          return { status: 400, body: { error: 'กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน' } };
+        }
+
+        let resolvedVideoSize = 0;
+        let chunkMeta: { totalChunks: number; fileSize: number; fileName: string } | null = null;
+
+        if (chunkSessionDir) {
+          const metaPath = path.join(chunkSessionDir, 'meta.json');
+          if (!fs.existsSync(metaPath)) {
+            return { status: 400, body: { error: 'ไม่พบข้อมูลไฟล์วิดีโอที่อัปโหลด' } };
+          }
+          chunkMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+          for (let i = 0; i < chunkMeta!.totalChunks; i++) {
+            const cp = path.join(chunkSessionDir, `chunk_${String(i).padStart(5, '0')}.part`);
+            if (!fs.existsSync(cp)) {
+              return { status: 400, body: { error: `ข้อมูลวิดีโอขาดหาย (ส่วนที่ ${i + 1}) กรุณาส่งใหม่อีกครั้ง` } };
+            }
+            resolvedVideoSize += fs.statSync(cp).size;
+          }
+          if (resolvedVideoSize !== chunkMeta!.fileSize) {
+            return { status: 400, body: { error: 'ขนาดไฟล์วิดีโอที่ประกอบได้ไม่ครบถ้วน กรุณาส่งใหม่อีกครั้ง' } };
+          }
+        } else if (videoFile) {
+          const isMp4 =
+            videoFile.mimetype === 'video/mp4' ||
+            videoFile.originalname.toLowerCase().endsWith('.mp4');
+          if (!isMp4) {
+            return { status: 400, body: { error: 'รองรับเฉพาะไฟล์วิดีโอสกุล .MP4 เท่านั้น' } };
+          }
+          resolvedVideoSize = videoFile.size;
+        } else {
+          return { status: 400, body: { error: 'กรุณาอัปโหลดไฟล์วิดีโอ (.mp4)' } };
+        }
+
+        const maxBytes = db.settings.maxFileSizeMB * 1024 * 1024;
+        if (resolvedVideoSize <= 0 || resolvedVideoSize > maxBytes) {
+          return {
+            status: 400,
+            body: { error: `ขนาดไฟล์วิดีโอเกินกำหนดสูงสุด (${db.settings.maxFileSizeMB} MB)` },
+          };
+        }
+
+        const thumbBase64 = typeof body.thumbBase64 === 'string' ? body.thumbBase64.trim() : '';
+        const thumbMime = typeof body.thumbMime === 'string' ? body.thumbMime.trim() : '';
+
+        if (thumbFile) {
+          const validThumb = ['image/jpeg', 'image/png', 'image/webp'].includes(thumbFile.mimetype);
+          if (!validThumb) {
+            return { status: 400, body: { error: 'ภาพหน้าปกต้องเป็นไฟล์ JPG, PNG หรือ WebP เท่านั้น' } };
+          }
+        } else if (thumbBase64) {
+          const validThumb = ['image/jpeg', 'image/png', 'image/webp'].includes(thumbMime);
+          if (!validThumb) {
+            return { status: 400, body: { error: 'ภาพหน้าปกต้องเป็นไฟล์ JPG, PNG หรือ WebP เท่านั้น' } };
+          }
+        }
+
+        // Student ID eligibility check (supports 5-digit range 10000–50000 and explicit roster)
+        if (db.settings.requireStudentVerification) {
+          const studentRecord = db.students.find(
+            (s) => s.studentId === studentId && s.academicYear === academicYear
+          );
+          if (studentRecord) {
+            if (studentRecord.activeStatus !== 'Active') {
+              return {
+                status: 403,
+                body: { error: 'รหัสนักเรียนนี้ถูกระงับสิทธิ์การส่งผลงานชั่วคราว' },
+              };
+            }
+          } else if (!(/^\d{5}$/.test(studentId) && Number(studentId) >= 10000 && Number(studentId) <= 50000)) {
+            return {
+              status: 403,
+              body: {
+                error: `รหัสนักเรียน ${studentId} ไม่มีสิทธิ์ (กรุณากรอกรหัส 5 หลัก ตั้งแต่ 10000–50000 หรือรหัสที่มีในรายชื่อปีการศึกษา ${academicYear})`,
+              },
+            };
+          }
+        }
+
+        // Duplicate submission protection
+        const sameTitleDup = db.works.some(
+          (w) =>
+            w.studentId === studentId &&
+            w.academicYear === academicYear &&
+            w.workTitle.trim().toLowerCase() === workTitle.toLowerCase()
+        );
+        if (sameTitleDup) {
+          return {
+            status: 409,
+            body: { error: 'คุณได้ส่งผลงานชื่อนี้ในปีการศึกษานี้ไปแล้ว' },
+          };
+        }
+
+        if (!db.settings.allowMultipleWorksPerYear) {
+          const alreadySubmitted = db.works.some(
+            (w) => w.studentId === studentId && w.academicYear === academicYear && w.status !== 'Rejected'
+          );
+          if (alreadySubmitted) {
+            return {
+              status: 409,
+              body: { error: `รหัสนักเรียน ${studentId} ได้ส่งผลงานในปีการศึกษา ${academicYear} แล้ว` },
+            };
+          }
+        }
+
+        // Generate automatic WorkID: VID-{YEAR}-{SEQ}
+        const yearWorksCount = db.works.filter((w) => w.academicYear === academicYear).length + 1;
+        let seq = yearWorksCount;
+        let workId = `VID-${academicYear}-${String(seq).padStart(4, '0')}`;
+        while (db.works.some((w) => w.workId === workId)) {
+          seq += 1;
+          workId = `VID-${academicYear}-${String(seq).padStart(4, '0')}`;
+        }
+
+        // Mirror exact Google Drive folder hierarchy:
+        // Activities -> 1. ผลงานปี {academicYear} -> 2. ห้องเรียน {room} -> Videos / Thumbnails
+        const folderRel = buildSafeDriveFolderPath(academicYear, room);
+        const videosDir = path.resolve(UPLOADS_DIR, folderRel, 'Videos');
+        const thumbsDir = path.resolve(UPLOADS_DIR, folderRel, 'Thumbnails');
+        if (!videosDir.startsWith(UPLOADS_DIR + path.sep) || !thumbsDir.startsWith(UPLOADS_DIR + path.sep)) {
+          return { status: 400, body: { error: 'ชื่อห้องเรียนหรือปีการศึกษาไม่ถูกต้อง' } };
+        }
+        ensureDir(videosDir);
+        ensureDir(thumbsDir);
+
+        const videoFileName = `${workId}.mp4`;
+        const finalVideoPath = path.join(videosDir, videoFileName);
+        if (chunkSessionDir && chunkMeta) {
+          const fd = fs.openSync(finalVideoPath, 'w');
+          try {
+            for (let i = 0; i < chunkMeta.totalChunks; i++) {
+              const cp = path.join(chunkSessionDir, `chunk_${String(i).padStart(5, '0')}.part`);
+              const buf = fs.readFileSync(cp);
+              fs.writeSync(fd, buf);
+            }
+          } finally {
+            fs.closeSync(fd);
+          }
+          fs.rmSync(chunkSessionDir, { recursive: true, force: true });
+          chunkSessionDir = null;
+        } else if (videoFile) {
+          fs.renameSync(videoFile.path, finalVideoPath);
+        }
+        const videoUrl = `/uploads/${folderRel}/Videos/${videoFileName}`;
+
+        let thumbnailUrl = '/src/assets/images/thumb_sci_fi_alley_1795749966079.jpg';
+        if (thumbFile) {
+          const ext = path.extname(thumbFile.originalname).toLowerCase() || '.jpg';
+          const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+          const thumbFileName = `${workId}${safeExt}`;
+          const finalThumbPath = path.join(thumbsDir, thumbFileName);
+          fs.renameSync(thumbFile.path, finalThumbPath);
+          thumbnailUrl = `/uploads/${folderRel}/Thumbnails/${thumbFileName}`;
+        } else if (thumbSessionDir) {
+          const tMetaPath = path.join(thumbSessionDir, 'meta.json');
+          if (fs.existsSync(tMetaPath)) {
+            const tMeta = JSON.parse(fs.readFileSync(tMetaPath, 'utf-8')) as { totalChunks: number; fileName: string };
+            const ext = path.extname(tMeta.fileName || '').toLowerCase();
+            const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+            const thumbFileName = `${workId}${safeExt}`;
+            const finalThumbPath = path.join(thumbsDir, thumbFileName);
+            const tfd = fs.openSync(finalThumbPath, 'w');
+            try {
+              for (let i = 0; i < tMeta.totalChunks; i++) {
+                const cp = path.join(thumbSessionDir, `chunk_${String(i).padStart(5, '0')}.part`);
+                if (fs.existsSync(cp)) {
+                  fs.writeSync(tfd, fs.readFileSync(cp));
+                }
+              }
+            } finally {
+              fs.closeSync(tfd);
+            }
+            fs.rmSync(thumbSessionDir, { recursive: true, force: true });
+            thumbSessionDir = null;
+            thumbnailUrl = `/uploads/${folderRel}/Thumbnails/${thumbFileName}`;
+          }
+        } else if (thumbBase64) {
+          const safeExt =
+            thumbMime === 'image/png' ? '.png' : thumbMime === 'image/webp' ? '.webp' : '.jpg';
+          const thumbFileName = `${workId}${safeExt}`;
+          const finalThumbPath = path.join(thumbsDir, thumbFileName);
+          const thumbEnc = body.thumbEncoding === 'base64url' ? 'base64url' : 'base64';
+          fs.writeFileSync(finalThumbPath, Buffer.from(thumbBase64, thumbEnc));
+          thumbnailUrl = `/uploads/${folderRel}/Thumbnails/${thumbFileName}`;
+        }
+
+        const newWork: WorkRecord = {
+          workId,
+          studentId,
+          studentName,
+          classLevel,
+          room,
+          academicYear,
+          workTitle,
+          description,
+          members: members || studentName,
+          videoUrl,
+          thumbnailUrl,
+          voteCount: 0,
+          status: 'Pending',
+          submitDate: new Date().toISOString(),
+          driveFolderPath: folderRel,
+          fileSizeBytes: resolvedVideoSize,
+        };
+
+        db.works.push(newWork);
+        writeDb(db);
+
+        return {
+          status: 201,
+          createdWork: newWork,
+          snapshotSettings: { ...db.settings },
+          body: {
+            message: 'ส่งผลงานสำเร็จ! รอผู้ดูแลระบบตรวจสอบและอนุมัติเพื่อแสดงในคลังผลงาน',
+            work: toPublicWork(newWork),
+          },
+        };
+      });
+
+      if (result.status >= 400) {
+        cleanupTemp();
+      } else if ('createdWork' in result && result.createdWork && result.snapshotSettings?.gasWebAppUrl) {
+        void syncSingleWorkToGas(result.createdWork, result.snapshotSettings).catch((err) => {
+          console.error('Background GAS work sync failed:', err);
+        });
+      }
+      return { status: result.status, body: result.body };
+    } catch (err) {
+      cleanupTemp();
+      console.error('Submit work error:', err);
+      return { status: 500, body: { error: 'เกิดข้อผิดพลาดระหว่างบันทึกผลงาน กรุณาลองใหม่อีกครั้ง' } };
+    }
+  };
+
+  const handleSubmitSave = async (req: Request, res: Response) => {
+    const files = req.files as { video?: Express.Multer.File[]; thumbnail?: Express.Multer.File[] } | undefined;
+    const videoFile = files?.video?.[0];
+    const thumbFile = files?.thumbnail?.[0];
+    const result = await finalizeWorkSubmission(extractPayload(req), videoFile, thumbFile);
+    res.status(result.status).json(result.body);
+  };
+
+  app.post(
+    ['/api/submit', '/api/works/save'],
+    upload.fields([
+      { name: 'video', maxCount: 1 },
+      { name: 'thumbnail', maxCount: 1 },
+    ]),
+    handleSubmitSave
+  );
+  app.put(['/api/submit', '/api/works/save'], handleSubmitSave);
+  app.get(['/api/submit', '/api/works/save'], handleSubmitSave);
+
+  // Voting Endpoint (Strict Locking + 1 Vote Per Student Per Academic Year)
+  app.post('/api/vote', async (req, res) => {
+    const studentId = String(req.body?.studentId || '').trim();
+    const workId = String(req.body?.workId || '').trim();
+
+    if (!studentId || !workId) {
+      res.status(400).json({ error: 'กรุณากรอกรหัสนักเรียนและเลือกผลงานที่ต้องการโหวต' });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      if (!db.settings.voteOpen) {
+        return { status: 403, body: { error: 'ระบบปิดรับการโหวตชั่วคราว' } };
+      }
+
+      const work = db.works.find((w) => w.workId === workId && w.status === 'Approved');
+      if (!work) {
+        return { status: 404, body: { error: 'ไม่พบผลงานหรือผลงานยังไม่ได้รับการอนุมัติ' } };
+      }
+
+      if (db.settings.requireStudentVerification) {
+        const student = db.students.find(
+          (s) => s.studentId === studentId && s.academicYear === work.academicYear
+        );
+        if (student) {
+          if (student.activeStatus !== 'Active') {
+            return {
+              status: 403,
+              body: { error: 'รหัสนักเรียนนี้ไม่มีสิทธิ์โหวตในขณะนี้' },
+            };
+          }
+        } else if (!(/^\d{5}$/.test(studentId) && Number(studentId) >= 10000 && Number(studentId) <= 50000)) {
+          return {
+            status: 403,
+            body: {
+              error: `รหัสนักเรียน ${studentId} ไม่มีสิทธิ์ (กรุณากรอกรหัส 5 หลัก ตั้งแต่ 10000–50000 หรือรหัสที่มีในรายชื่อปีการศึกษา ${work.academicYear})`,
+            },
+          };
+        }
+      }
+
+      // Unique condition: StudentID + AcademicYear
+      const existingVote = db.votes.find(
+        (v) =>
+          v.studentId === studentId &&
+          v.academicYear === work.academicYear &&
+          v.voteStatus === 'Valid'
+      );
+
+      if (existingVote) {
+        return {
+          status: 409,
+          body: {
+            error: `รหัสนักเรียน ${studentId} ได้ใช้สิทธิ์โหวตในปีการศึกษา ${work.academicYear} ไปแล้ว`,
+            alreadyVoted: true,
+          },
+        };
+      }
+
+      const nextVoteSeq = db.votes.length + 1;
+      const voteId = `VOTE-${work.academicYear}-${String(nextVoteSeq).padStart(4, '0')}`;
+      const newVote: VoteRecord = {
+        voteId,
+        studentId,
+        workId: work.workId,
+        academicYear: work.academicYear,
+        voteDate: new Date().toISOString(),
+        voteStatus: 'Valid',
+      };
+
+      db.votes.push(newVote);
+      reconcileVoteCounts(db);
+      writeDb(db);
+
+      const updatedWork = db.works.find((w) => w.workId === work.workId)!;
+      return {
+        status: 200,
+        newVote,
+        updatedVoteCount: updatedWork.voteCount,
+        snapshotSettings: { ...db.settings },
+        body: {
+          message: `โหวตให้ "${work.workTitle}" สำเร็จ!`,
+          workId: work.workId,
+          voteCount: updatedWork.voteCount,
+          academicYear: work.academicYear,
+        },
+      };
+    });
+
+    if (result.status === 200 && 'newVote' in result && result.newVote && result.snapshotSettings?.gasWebAppUrl) {
+      void syncVoteToGas(result.newVote, result.updatedVoteCount || 1, result.snapshotSettings).catch((err) => {
+        console.error('Background GAS vote sync failed:', err);
+      });
+    }
+
+    res.status(result.status).json(result.body);
+  });
+
+  // Admin Authentication Status / Setup / Login
+  app.get('/api/admin/auth-status', (req, res) => {
+    const db = readDb();
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
+
+    res.json({
+      configuredByEnv: envPasscode.length > 0,
+      hasClaimedPassword: Boolean(db.adminCredential),
+      authenticated: verifyAdminToken(token),
+    });
+  });
+
+  app.post('/api/admin/setup', async (req, res) => {
+    const password = String(req.body?.password || '').trim();
+    if (password.length < 6) {
+      res.status(400).json({ error: 'รหัสผ่านผู้ดูแลระบบต้องมีอย่างน้อย 6 ตัวอักษร' });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+      if (envPasscode.length > 0 || db.adminCredential) {
+        return { status: 403, body: { error: 'บัญชีผู้ดูแลระบบถูกตั้งค่าไว้แล้ว กรุณาเข้าสู่ระบบ' } };
+      }
+
+      db.adminCredential = hashPassword(password);
+      writeDb(db);
+      return { status: 200, body: { token: issueAdminToken() } };
+    });
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    const password = String(req.body?.password || '').trim();
+    if (!password) {
+      res.status(400).json({ error: 'กรุณากรอกรหัสผ่านผู้ดูแลระบบ' });
+      return;
+    }
+
+    const db = readDb();
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+
+    if (envPasscode.length > 0) {
+      if (!verifyEnvPasscode(password, envPasscode)) {
+        res.status(401).json({ error: 'รหัสผ่านไม่ถูกต้อง' });
+        return;
+      }
+      res.json({ token: issueAdminToken() });
+      return;
+    }
+
+    if (!db.adminCredential) {
+      res.status(400).json({ error: 'ยังไม่ได้ตั้งค่ารหัสผ่านผู้ดูแลระบบ กรุณาตั้งค่ารหัสผ่านครั้งแรก' });
+      return;
+    }
+
+    if (!verifyPassword(password, db.adminCredential)) {
+      res.status(401).json({ error: 'รหัสผ่านไม่ถูกต้อง' });
+      return;
+    }
+
+    res.json({ token: issueAdminToken() });
+  });
+
+  // Protected Admin Routes
+  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+    const db = readDb();
+    const pubSettings = toPublicSettings(db);
+    res.json({
+      works: [...db.works].sort((a, b) => b.submitDate.localeCompare(a.submitDate)),
+      students: [...db.students].sort((a, b) => a.studentId.localeCompare(b.studentId)),
+      votes: [...db.votes].sort((a, b) => b.voteDate.localeCompare(a.voteDate)),
+      settings: {
+        ...pubSettings,
+        driveFolderId: db.settings.driveFolderId,
+        spreadsheetId: db.settings.spreadsheetId,
+        gasWebAppUrl: db.settings.gasWebAppUrl || '',
+        gasLastSyncAt: db.settings.gasLastSyncAt || '',
+        gasLastSyncError: db.settings.gasLastSyncError || '',
+      },
+      stats: {
+        totalWorks: db.works.length,
+        pendingWorks: db.works.filter((w) => w.status === 'Pending').length,
+        approvedWorks: db.works.filter((w) => w.status === 'Approved').length,
+        rejectedWorks: db.works.filter((w) => w.status === 'Rejected').length,
+        totalStudents: db.students.length,
+        totalVotes: db.votes.filter((v) => v.voteStatus === 'Valid').length,
+      },
+    });
+  });
+
+  app.patch('/api/admin/works/:workId/status', requireAdmin, async (req, res) => {
+    const workId = String(req.params.workId);
+    const status = String(req.body?.status || '') as WorkStatus;
+    if (!['Pending', 'Approved', 'Rejected'].includes(status)) {
+      res.status(400).json({ error: 'สถานะผลงานไม่ถูกต้อง' });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const work = db.works.find((w) => w.workId === workId);
+      if (!work) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+      work.status = status;
+      writeDb(db);
+      return { status: 200, snapshotSettings: { ...db.settings }, body: { work } };
+    });
+
+    if (result.status === 200 && 'snapshotSettings' in result && result.snapshotSettings?.gasWebAppUrl) {
+      void callGasBridge(result.snapshotSettings.gasWebAppUrl, {
+        action: 'updateWorkStatus',
+        spreadsheetId: result.snapshotSettings.spreadsheetId,
+        driveFolderId: result.snapshotSettings.driveFolderId,
+        workId,
+        status,
+      }).catch((err) => console.error('GAS status sync error:', err));
+    }
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.put('/api/admin/works/:workId', requireAdmin, async (req, res) => {
+    const workId = String(req.params.workId);
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const work = db.works.find((w) => w.workId === workId);
+      if (!work) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+
+      const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+      if (req.body.workTitle) work.workTitle = String(req.body.workTitle).trim();
+      if (req.body.description !== undefined) work.description = String(req.body.description).trim();
+      if (req.body.studentName) work.studentName = String(req.body.studentName).trim();
+      if (req.body.members !== undefined) work.members = String(req.body.members).trim();
+      if (req.body.classLevel && validClasses.includes(req.body.classLevel)) work.classLevel = req.body.classLevel;
+      if (req.body.room) work.room = sanitizeSegment(String(req.body.room));
+      if (req.body.academicYear) work.academicYear = sanitizeSegment(String(req.body.academicYear));
+      if (req.body.status && ['Pending', 'Approved', 'Rejected'].includes(req.body.status)) {
+        work.status = req.body.status;
+      }
+
+      work.driveFolderPath = buildSafeDriveFolderPath(work.academicYear, work.room);
+      writeDb(db);
+      return { status: 200, updatedWork: { ...work }, snapshotSettings: { ...db.settings }, body: { work } };
+    });
+
+    if (result.status === 200 && 'updatedWork' in result && result.updatedWork && result.snapshotSettings?.gasWebAppUrl) {
+      void callGasBridge(result.snapshotSettings.gasWebAppUrl, {
+        action: 'syncWork',
+        spreadsheetId: result.snapshotSettings.spreadsheetId,
+        driveFolderId: result.snapshotSettings.driveFolderId,
+        work: result.updatedWork,
+      }).catch((err) => console.error('GAS edit sync error:', err));
+    }
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/admin/works/:workId', requireAdmin, async (req, res) => {
+    const workId = String(req.params.workId);
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const idx = db.works.findIndex((w) => w.workId === workId);
+      if (idx === -1) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+      db.works.splice(idx, 1);
+      db.votes = db.votes.filter((v) => v.workId !== workId);
+      reconcileVoteCounts(db);
+      writeDb(db);
+      return { status: 200, snapshotSettings: { ...db.settings }, body: { deleted: workId } };
+    });
+
+    if (result.status === 200 && 'snapshotSettings' in result && result.snapshotSettings?.gasWebAppUrl) {
+      void callGasBridge(result.snapshotSettings.gasWebAppUrl, {
+        action: 'deleteWork',
+        spreadsheetId: result.snapshotSettings.spreadsheetId,
+        driveFolderId: result.snapshotSettings.driveFolderId,
+        workId,
+      }).catch((err) => console.error('GAS delete sync error:', err));
+    }
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/admin/students', requireAdmin, async (req, res) => {
+    const studentId = String(req.body?.studentId || '').trim();
+    const studentName = String(req.body?.studentName || '').trim();
+    const classLevel = String(req.body?.classLevel || 'ม.1').trim() as ClassLevel;
+    const room = sanitizeSegment(String(req.body?.room || 'M1.1').trim());
+    const academicYear = sanitizeSegment(String(req.body?.academicYear || '2569').trim());
+    const activeStatus = req.body?.activeStatus === 'Inactive' ? 'Inactive' : 'Active';
+
+    if (!studentId || !studentName) {
+      res.status(400).json({ error: 'กรุณากรอกรหัสนักเรียนและชื่อ-นามสกุล' });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const existing = db.students.find(
+        (s) => s.studentId === studentId && s.academicYear === academicYear
+      );
+      if (existing) {
+        existing.studentName = studentName;
+        existing.classLevel = classLevel;
+        existing.room = room;
+        existing.activeStatus = activeStatus;
+      } else {
+        db.students.push({ studentId, studentName, classLevel, room, academicYear, activeStatus });
+      }
+      writeDb(db);
+      return { status: 200, body: { students: db.students } };
+    });
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/admin/students/import', requireAdmin, async (req, res) => {
+    const rows = Array.isArray(req.body?.students) ? req.body.students : [];
+    if (rows.length === 0) {
+      res.status(400).json({ error: 'ไม่พบข้อมูลนักเรียนสำหรับนำเข้า' });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      let importedCount = 0;
+      for (const row of rows) {
+        const studentId = String(row.studentId || '').trim();
+        const studentName = String(row.studentName || '').trim();
+        const classLevel = (String(row.classLevel || 'ม.1').trim() || 'ม.1') as ClassLevel;
+        const room = sanitizeSegment(String(row.room || 'M1.1').trim());
+        const academicYear = sanitizeSegment(String(row.academicYear || db.settings.currentAcademicYear).trim());
+        const activeStatus = row.activeStatus === 'Inactive' ? 'Inactive' : 'Active';
+        if (!studentId || !studentName) continue;
+
+        const existing = db.students.find(
+          (s) => s.studentId === studentId && s.academicYear === academicYear
+        );
+        if (existing) {
+          existing.studentName = studentName;
+          existing.classLevel = classLevel;
+          existing.room = room;
+          existing.activeStatus = activeStatus;
+        } else {
+          db.students.push({ studentId, studentName, classLevel, room, academicYear, activeStatus });
+        }
+        importedCount += 1;
+      }
+      writeDb(db);
+      return { status: 200, body: { importedCount, students: db.students } };
+    });
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/admin/students/:studentId/:academicYear', requireAdmin, async (req, res) => {
+    const studentId = String(req.params.studentId);
+    const academicYear = String(req.params.academicYear);
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      db.students = db.students.filter(
+        (s) => !(s.studentId === studentId && s.academicYear === academicYear)
+      );
+      writeDb(db);
+      return { status: 200, body: { students: db.students } };
+    });
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.put('/api/admin/settings', requireAdmin, async (req, res) => {
+    const rawGasUrl = typeof req.body?.gasWebAppUrl === 'string' ? req.body.gasWebAppUrl.trim() : undefined;
+    if (rawGasUrl !== undefined && rawGasUrl !== '' && !isValidGasUrl(rawGasUrl)) {
+      res.status(400).json({
+        error: 'URL ของ Google Apps Script ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://script.google.com/macros/ และลงท้ายด้วย /exec',
+      });
+      return;
+    }
+
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const s = req.body || {};
+      if (s.siteName) db.settings.siteName = String(s.siteName).trim();
+      if (typeof s.autoAcademicYear === 'boolean') db.settings.autoAcademicYear = s.autoAcademicYear;
+      if (s.currentAcademicYear) db.settings.currentAcademicYear = sanitizeSegment(String(s.currentAcademicYear));
+      if (s.driveFolderId) db.settings.driveFolderId = String(s.driveFolderId).trim();
+      if (s.spreadsheetId !== undefined) db.settings.spreadsheetId = String(s.spreadsheetId).trim();
+      if (rawGasUrl !== undefined) {
+        db.settings.gasWebAppUrl = rawGasUrl;
+        db.settings.gasLastSyncError = '';
+      }
+      if (s.maxFileSizeMB !== undefined) {
+        const mb = Number(s.maxFileSizeMB);
+        if (!Number.isNaN(mb) && mb >= 50 && mb <= 500) db.settings.maxFileSizeMB = mb;
+      }
+      if (typeof s.submitOpen === 'boolean') db.settings.submitOpen = s.submitOpen;
+      if (typeof s.voteOpen === 'boolean') db.settings.voteOpen = s.voteOpen;
+      if (typeof s.requireStudentVerification === 'boolean') {
+        db.settings.requireStudentVerification = s.requireStudentVerification;
+      }
+      if (typeof s.allowMultipleWorksPerYear === 'boolean') {
+        db.settings.allowMultipleWorksPerYear = s.allowMultipleWorksPerYear;
+      }
+      if (s.primaryColor && /^#[0-9a-fA-F]{6}$/.test(String(s.primaryColor))) {
+        db.settings.primaryColor = String(s.primaryColor);
+      }
+
+      writeDb(db);
+      return {
+        status: 200,
+        body: {
+          ...toPublicSettings(db),
+          driveFolderId: db.settings.driveFolderId,
+          spreadsheetId: db.settings.spreadsheetId,
+          gasWebAppUrl: db.settings.gasWebAppUrl || '',
+          gasLastSyncAt: db.settings.gasLastSyncAt || '',
+          gasLastSyncError: db.settings.gasLastSyncError || '',
+        },
+      };
+    });
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.post('/api/admin/gas/test', requireAdmin, async (req, res) => {
+    const db = readDb();
+    const gasUrl = String(req.body?.gasWebAppUrl ?? db.settings.gasWebAppUrl ?? '').trim();
+    const spreadsheetId = String(req.body?.spreadsheetId ?? db.settings.spreadsheetId ?? '').trim();
+    const driveFolderId = String(req.body?.driveFolderId ?? db.settings.driveFolderId ?? '').trim();
+
+    if (!gasUrl || !isValidGasUrl(gasUrl)) {
+      res.status(400).json({
+        error: 'กรุณากรอก Google Apps Script Web App URL (ขึ้นต้นด้วย https://script.google.com/macros/ ... /exec)',
+      });
+      return;
+    }
+
+    try {
+      const resp = await callGasBridge(gasUrl, {
+        action: 'ping',
+        spreadsheetId,
+        driveFolderId,
+      });
+      await dbLock.runExclusive(() => {
+        const fresh = readDb();
+        fresh.settings.gasWebAppUrl = gasUrl;
+        if (resp.spreadsheetId) fresh.settings.spreadsheetId = String(resp.spreadsheetId);
+        if (driveFolderId) fresh.settings.driveFolderId = driveFolderId;
+        fresh.settings.gasLastSyncAt = new Date().toISOString();
+        fresh.settings.gasLastSyncError = '';
+        writeDb(fresh);
+      });
+      res.json(resp);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'เชื่อมต่อ Google Apps Script ไม่สำเร็จ';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/admin/gas/sync-all', requireAdmin, async (_req, res) => {
+    const db = readDb();
+    if (!db.settings.gasWebAppUrl || !isValidGasUrl(db.settings.gasWebAppUrl)) {
+      res.status(400).json({ error: 'ยังไม่ได้ตั้งค่า Google Apps Script Web App URL (/exec)' });
+      return;
+    }
+
+    const errors: string[] = [];
+    let syncedWorks = 0;
+    let syncedVotes = 0;
+
+    for (const work of db.works) {
+      try {
+        await syncSingleWorkToGas(work, db.settings);
+        syncedWorks += 1;
+      } catch (err) {
+        errors.push(`${work.workId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    for (const vote of db.votes) {
+      try {
+        const w = db.works.find((item) => item.workId === vote.workId);
+        await syncVoteToGas(vote, w?.voteCount || 1, db.settings);
+        syncedVotes += 1;
+      } catch (err) {
+        errors.push(`${vote.voteId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    await dbLock.runExclusive(() => {
+      const fresh = readDb();
+      fresh.settings.gasLastSyncAt = new Date().toISOString();
+      fresh.settings.gasLastSyncError = errors.length > 0 ? errors.slice(0, 3).join(' | ') : '';
+      writeDb(fresh);
+    });
+
+    res.json({
+      success: errors.length === 0,
+      syncedWorks,
+      syncedVotes,
+      errors,
+    });
+  });
+
+  // Google Apps Script Deliverables API (Allowlisted files only)
+  app.get('/api/gas/files', (_req, res) => {
+    const files = GAS_FILE_MANIFEST.map((entry) => {
+      const target = path.resolve(GAS_DIR, entry.filename);
+      let content = '';
+      if (target.startsWith(GAS_DIR + path.sep) && fs.existsSync(target)) {
+        content = fs.readFileSync(target, 'utf-8');
+      }
+      return {
+        filename: entry.filename,
+        description: entry.description,
+        content,
+      };
+    });
+    res.json({ files });
+  });
+
+  app.get('/api/gas/download-zip', async (_req, res) => {
+    const zip = new JSZip();
+    for (const entry of GAS_FILE_MANIFEST) {
+      const target = path.resolve(GAS_DIR, entry.filename);
+      if (target.startsWith(GAS_DIR + path.sep) && fs.existsSync(target)) {
+        zip.file(entry.filename, fs.readFileSync(target, 'utf-8'));
+      }
+    }
+    const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="student-video-showcase-gas.zip"');
+    res.send(buffer);
+  });
+
+  // Always return JSON for /api/* errors (prevents HTML parse errors on client)
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดที่เซิร์ฟเวอร์';
+    res.status(400).json({ error: message });
+  });
+
+  // Vite dev middleware vs static production serving
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.join(ROOT_DIR, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
+
+  wss.on('connection', (ws: WebSocket) => {
+    ws.on('message', async (raw, isBinary) => {
+      try {
+        if (isBinary) {
+          const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+          if (buf.length < 37) {
+            ws.send(JSON.stringify({ type: 'error', status: 400, error: 'ข้อมูลชิ้นส่วนไฟล์ไม่ถูกต้อง' }));
+            return;
+          }
+          const uploadId = buf.subarray(0, 32).toString('ascii');
+          const chunkIndex = buf.readUInt32BE(32);
+          const payload = buf.subarray(36);
+          const r = saveChunkBuffer(uploadId, chunkIndex, payload);
+          if (r.status >= 400) {
+            ws.send(JSON.stringify({ type: 'error', status: r.status, ...r.body }));
+          } else {
+            ws.send(JSON.stringify({ type: 'part_ok', uploadId, chunkIndex }));
+          }
+          return;
+        }
+
+        const msg = JSON.parse(raw.toString('utf8')) as {
+          type?: string;
+          reqId?: string;
+          payload?: Record<string, unknown>;
+        };
+        if (msg.type === 'init') {
+          const r = createUploadSession(msg.payload || {});
+          if (r.status >= 400) {
+            ws.send(JSON.stringify({ type: 'error', reqId: msg.reqId, status: r.status, ...r.body }));
+          } else {
+            ws.send(JSON.stringify({ type: 'init_ok', reqId: msg.reqId, ...r.body }));
+          }
+        } else if (msg.type === 'save') {
+          const r = await finalizeWorkSubmission(msg.payload || {});
+          if (r.status >= 400) {
+            ws.send(JSON.stringify({ type: 'error', reqId: msg.reqId, status: r.status, ...r.body }));
+          } else {
+            ws.send(JSON.stringify({ type: 'save_ok', reqId: msg.reqId, status: r.status, ...r.body }));
+          }
+        }
+      } catch (err) {
+        ws.send(
+          JSON.stringify({
+            type: 'error',
+            status: 500,
+            error: err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเชื่อมต่ออัปโหลด',
+          })
+        );
+      }
+    });
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const reqUrl = new URL(req.url || '/', 'http://localhost');
+    if (reqUrl.pathname === '/api/ws-upload') {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+      return;
+    }
+    socket.destroy();
+  });
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Student Video Showcase server running at http://localhost:${PORT}`);
+  });
+}
+
+startServer();

@@ -1,0 +1,1255 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  Download,
+  Edit3,
+  ExternalLink,
+  FolderOpen,
+  Link2,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  AdminSettings,
+  AdminWork,
+  ClassLevel,
+  GasDeliverableFile,
+  StudentRecord,
+  VoteRecord,
+} from '../types';
+
+interface AdminPageProps {
+  token: string | null;
+  onSetToken: (token: string | null) => void;
+  onSuccessToast: (msg: string) => void;
+  onErrorToast: (msg: string) => void;
+  onDataChanged: () => void;
+}
+
+type AdminTab = 'works' | 'students' | 'votes' | 'settings' | 'gas';
+
+interface OverviewData {
+  works: AdminWork[];
+  students: StudentRecord[];
+  votes: VoteRecord[];
+  settings: AdminSettings;
+  stats: {
+    totalWorks: number;
+    pendingWorks: number;
+    approvedWorks: number;
+    rejectedWorks: number;
+    totalStudents: number;
+    totalVotes: number;
+  };
+}
+
+export const AdminPage: React.FC<AdminPageProps> = ({
+  token,
+  onSetToken,
+  onSuccessToast,
+  onErrorToast,
+  onDataChanged,
+}) => {
+  const [authStatus, setAuthStatus] = useState<{
+    configuredByEnv: boolean;
+    hasClaimedPassword: boolean;
+    authenticated: boolean;
+  } | null>(null);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [tab, setTab] = useState<AdminTab>('works');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Approved' | 'Rejected'>('ALL');
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [loadingOverview, setLoadingOverview] = useState(false);
+
+  // Edit Work Modal
+  const [editingWork, setEditingWork] = useState<AdminWork | null>(null);
+
+  // Student Form
+  const [newSid, setNewSid] = useState('');
+  const [newSname, setNewSname] = useState('');
+  const [newSclass, setNewSclass] = useState<ClassLevel>('ม.3');
+  const [newSroom, setNewSroom] = useState('M3.1');
+  const [newSyear, setNewSyear] = useState('2569');
+  const [csvText, setCsvText] = useState('');
+
+  // Settings Form
+  const [settingsForm, setSettingsForm] = useState<AdminSettings | null>(null);
+  const [gasTesting, setGasTesting] = useState(false);
+  const [gasSyncing, setGasSyncing] = useState(false);
+  const [gasTestResult, setGasTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    spreadsheetUrl?: string;
+  } | null>(null);
+
+  // GAS Export Files
+  const [gasFiles, setGasFiles] = useState<GasDeliverableFile[]>([]);
+  const [selectedGasFile, setSelectedGasFile] = useState<string>('Code.gs');
+
+  const checkAuthStatus = useCallback(async () => {
+    const res = await fetch('/api/admin/auth-status', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const data = await res.json();
+    setAuthStatus(data);
+    if (token && !data.authenticated) {
+      onSetToken(null);
+    }
+  }, [token, onSetToken]);
+
+  const loadOverview = useCallback(async () => {
+    if (!token) return;
+    setLoadingOverview(true);
+    try {
+      const res = await fetch('/api/admin/overview', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        onSetToken(null);
+        return;
+      }
+      const data: OverviewData = await res.json();
+      setOverview(data);
+      setSettingsForm(data.settings);
+    } finally {
+      setLoadingOverview(false);
+    }
+  }, [token, onSetToken]);
+
+  const loadGasFiles = useCallback(async () => {
+    const res = await fetch('/api/gas/files');
+    const data = await res.json();
+    setGasFiles(data.files || []);
+  }, []);
+
+  useEffect(() => {
+    checkAuthStatus();
+  }, [checkAuthStatus]);
+
+  useEffect(() => {
+    if (token) {
+      loadOverview();
+      loadGasFiles();
+    }
+  }, [token, loadOverview, loadGasFiles]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordInput.trim()) return;
+    setAuthLoading(true);
+    try {
+      const isFirstRun = authStatus && !authStatus.configuredByEnv && !authStatus.hasClaimedPassword;
+      const endpoint = isFirstRun ? '/api/admin/setup' : '/api/admin/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: passwordInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onErrorToast(data.error || 'เข้าสู่ระบบไม่สำเร็จ');
+      } else {
+        onSetToken(data.token);
+        setPasswordInput('');
+        onSuccessToast(isFirstRun ? 'ตั้งค่ารหัสผ่านผู้ดูแลระบบเรียบร้อยแล้ว' : 'เข้าสู่ระบบผู้ดูแลระบบสำเร็จ');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleUpdateStatus = async (workId: string, status: 'Approved' | 'Rejected' | 'Pending') => {
+    if (!token) return;
+    const res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      onSuccessToast(`อัปเดตสถานะผลงาน ${workId} เป็น ${status}`);
+      loadOverview();
+      onDataChanged();
+    } else {
+      onErrorToast('ไม่สามารถอัปเดตสถานะได้');
+    }
+  };
+
+  const handleDeleteWork = async (workId: string) => {
+    if (!token) return;
+    const res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      onSuccessToast(`ลบผลงาน ${workId} แล้ว`);
+      loadOverview();
+      onDataChanged();
+    }
+  };
+
+  const handleSaveEditWork = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !editingWork) return;
+    const res = await fetch(`/api/admin/works/${encodeURIComponent(editingWork.workId)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(editingWork),
+    });
+    if (res.ok) {
+      onSuccessToast('บันทึกการแก้ไขผลงานแล้ว');
+      setEditingWork(null);
+      loadOverview();
+      onDataChanged();
+    } else {
+      onErrorToast('บันทึกการแก้ไขไม่สำเร็จ');
+    }
+  };
+
+  const handleAddStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    const res = await fetch('/api/admin/students', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        studentId: newSid,
+        studentName: newSname,
+        classLevel: newSclass,
+        room: newSroom,
+        academicYear: newSyear,
+        activeStatus: 'Active',
+      }),
+    });
+    if (res.ok) {
+      onSuccessToast('บันทึกรายชื่อนักเรียนแล้ว');
+      setNewSid('');
+      setNewSname('');
+      loadOverview();
+    } else {
+      const d = await res.json();
+      onErrorToast(d.error || 'เกิดข้อผิดพลาด');
+    }
+  };
+
+  const handleToggleStudent = async (s: StudentRecord) => {
+    if (!token) return;
+    await fetch('/api/admin/students', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ...s,
+        activeStatus: s.activeStatus === 'Active' ? 'Inactive' : 'Active',
+      }),
+    });
+    loadOverview();
+  };
+
+  const handleDeleteStudent = async (s: StudentRecord) => {
+    if (!token) return;
+    await fetch(`/api/admin/students/${encodeURIComponent(s.studentId)}/${encodeURIComponent(s.academicYear)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    onSuccessToast('ลบรายชื่อนักเรียนแล้ว');
+    loadOverview();
+  };
+
+  const handleCsvImport = async () => {
+    if (!token || !csvText.trim()) return;
+    const lines = csvText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const students = lines.map((line) => {
+      const [studentId, studentName, classLevel, room, academicYear] = line.split(',').map((c) => c.trim());
+      return {
+        studentId,
+        studentName,
+        classLevel: (classLevel || 'ม.3') as ClassLevel,
+        room: room || 'M3.1',
+        academicYear: academicYear || settingsForm?.currentAcademicYear || '2569',
+        activeStatus: 'Active',
+      };
+    });
+    const res = await fetch('/api/admin/students/import', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ students }),
+    });
+    const d = await res.json();
+    if (res.ok) {
+      onSuccessToast(`นำเข้าข้อมูลนักเรียนสำเร็จ ${d.importedCount} รายการ`);
+      setCsvText('');
+      loadOverview();
+    } else {
+      onErrorToast(d.error || 'นำเข้าข้อมูลไม่สำเร็จ');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !settingsForm) return;
+    const res = await fetch('/api/admin/settings', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(settingsForm),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      onSuccessToast('บันทึกการตั้งค่าระบบเรียบร้อยแล้ว');
+      loadOverview();
+      onDataChanged();
+    } else {
+      onErrorToast(data.error || 'บันทึกการตั้งค่าไม่สำเร็จ');
+    }
+  };
+
+  const handleTestGasConnection = async () => {
+    if (!token || !settingsForm) return;
+    setGasTesting(true);
+    setGasTestResult(null);
+    try {
+      const res = await fetch('/api/admin/gas/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          gasWebAppUrl: settingsForm.gasWebAppUrl,
+          spreadsheetId: settingsForm.spreadsheetId,
+          driveFolderId: settingsForm.driveFolderId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.error || 'เชื่อมต่อ Google Sheets & Drive ไม่สำเร็จ';
+        setGasTestResult({ ok: false, message: msg });
+        onErrorToast(msg);
+      } else {
+        const msg = `เชื่อมต่อสำเร็จ: ชีต "${data.spreadsheetName || data.spreadsheetId}" และโฟลเดอร์ "${data.rootFolderName || 'Activities'}"`;
+        setGasTestResult({
+          ok: true,
+          message: msg,
+          spreadsheetUrl: data.spreadsheetUrl,
+        });
+        onSuccessToast('เชื่อมต่อ Google Sheets และ Google Drive สำเร็จ!');
+        loadOverview();
+      }
+    } finally {
+      setGasTesting(false);
+    }
+  };
+
+  const handleSyncAllToGas = async () => {
+    if (!token || !settingsForm) return;
+    if (!settingsForm.gasWebAppUrl?.trim()) {
+      onErrorToast('กรุณากรอกและบันทึก Google Apps Script Web App URL (/exec) ก่อนซิงค์');
+      return;
+    }
+    setGasSyncing(true);
+    try {
+      // Save latest settings first so sync-all uses current URL/IDs
+      const saveRes = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(settingsForm),
+      });
+      if (!saveRes.ok) {
+        const errData = await saveRes.json().catch(() => ({}));
+        onErrorToast(errData.error || 'บันทึกการตั้งค่าไม่สำเร็จ');
+        return;
+      }
+
+      const res = await fetch('/api/admin/gas/sync-all', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onErrorToast(data.error || 'ซิงค์ข้อมูลไม่สำเร็จ');
+      } else if (data.errors && data.errors.length > 0) {
+        setGasTestResult({
+          ok: false,
+          message: `ซิงค์ได้ ${data.syncedWorks} ผลงาน / ${data.syncedVotes} โหวต แต่พบข้อผิดพลาด: ${data.errors[0]}`,
+        });
+        onErrorToast(`ซิงค์บางรายการไม่สำเร็จ (${data.errors.length} รายการ)`);
+      } else {
+        setGasTestResult({
+          ok: true,
+          message: `ซิงค์สำเร็จทั้งหมด ${data.syncedWorks} ผลงาน และ ${data.syncedVotes} คะแนนโหวต เข้า Google Sheets & Google Drive แล้ว`,
+        });
+        onSuccessToast(`ซิงค์ ${data.syncedWorks} ผลงานเข้า Sheet & Drive สำเร็จ!`);
+      }
+      loadOverview();
+    } finally {
+      setGasSyncing(false);
+    }
+  };
+
+  if (!token) {
+    const isFirstRun = authStatus && !authStatus.configuredByEnv && !authStatus.hasClaimedPassword;
+    return (
+      <div className="max-w-md mx-auto px-4 py-16">
+        <div className="bg-[#0D1426] border border-white/15 rounded-2xl p-7 space-y-6">
+          <div className="space-y-2">
+            <div className="w-11 h-11 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="font-display text-2xl font-bold text-white">
+              {isFirstRun ? 'ตั้งรหัสผ่านผู้ดูแลระบบครั้งแรก' : 'เข้าสู่ระบบผู้ดูแลระบบ'}
+            </h1>
+            <p className="text-sm text-slate-400">
+              {isFirstRun
+                ? 'กำหนดรหัสผ่านสำหรับครูผู้ดูแลกิจกรรม (อย่างน้อย 6 ตัวอักษร) เพื่อจัดการผลงานและตั้งค่า Google Apps Script'
+                : 'สำหรับครูและผู้ดูแลระบบ เพื่ออนุมัติผลงาน จัดการรายชื่อนักเรียน และตรวจสอบผลโหวต'}
+            </p>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="admin-pass-input" className="block text-sm font-medium text-slate-200 mb-1.5">
+                รหัสผ่านผู้ดูแลระบบ
+              </label>
+              <input
+                id="admin-pass-input"
+                type="password"
+                required
+                minLength={isFirstRun ? 6 : 1}
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                placeholder="กรอกรหัสผ่าน..."
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 disabled:opacity-60"
+            >
+              {authLoading
+                ? 'กำลังตรวจสอบ...'
+                : isFirstRun
+                ? 'ตั้งรหัสผ่านและเข้าสู่ระบบ'
+                : 'เข้าสู่ระบบ'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredWorks = (overview?.works || []).filter((w) =>
+    statusFilter === 'ALL' ? true : w.status === statusFilter
+  );
+  const currentGasContent = gasFiles.find((f) => f.filename === selectedGasFile)?.content || '';
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-white">ระบบผู้ดูแล (Admin Panel)</h1>
+          <p className="text-sm text-slate-400 mt-1">
+            อนุมัติผลงาน ตรวจสอบการโหวต จัดการรายชื่อนักเรียน และส่งออกโค้ด Google Apps Script
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onSetToken(null)}
+          className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-2 self-start sm:self-auto"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>ออกจากระบบ</span>
+        </button>
+      </div>
+
+      {/* Admin Stats */}
+      {overview && (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
+            <p className="text-xs text-slate-400">ผลงานทั้งหมด</p>
+            <p className="text-2xl font-bold tabular-nums text-white mt-1">{overview.stats.totalWorks}</p>
+          </div>
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
+            <p className="text-xs text-slate-400">รออนุมัติ</p>
+            <p className="text-2xl font-bold tabular-nums text-amber-400 mt-1">{overview.stats.pendingWorks}</p>
+          </div>
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
+            <p className="text-xs text-slate-400">อนุมัติแล้ว</p>
+            <p className="text-2xl font-bold tabular-nums text-emerald-400 mt-1">{overview.stats.approvedWorks}</p>
+          </div>
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
+            <p className="text-xs text-slate-400">รายชื่อนักเรียน</p>
+            <p className="text-2xl font-bold tabular-nums text-white mt-1">{overview.stats.totalStudents}</p>
+          </div>
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
+            <p className="text-xs text-slate-400">คะแนนโหวตรวม</p>
+            <p className="text-2xl font-bold tabular-nums text-blue-400 mt-1">{overview.stats.totalVotes}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-2 p-1.5 bg-[#0D1426] border border-white/10 rounded-xl w-fit">
+        {[
+          { key: 'works' as AdminTab, label: 'จัดการผลงาน' },
+          { key: 'students' as AdminTab, label: 'รายชื่อนักเรียน' },
+          { key: 'votes' as AdminTab, label: 'ประวัติการโหวต' },
+          { key: 'settings' as AdminTab, label: 'ตั้งค่าระบบ' },
+          { key: 'gas' as AdminTab, label: 'Google Apps Script (9 ไฟล์)' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setTab(item.key)}
+            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              tab === item.key
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {loadingOverview && !overview ? (
+        <div className="h-64 bg-[#0D1426] rounded-2xl animate-pulse" />
+      ) : (
+        <>
+          {/* Tab 1: Works Management */}
+          {tab === 'works' && (
+            <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5 md:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <h2 className="text-lg font-bold text-white">รายการผลงานทั้งหมด</h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['ALL', 'Pending', 'Approved', 'Rejected'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusFilter(st)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        statusFilter === st
+                          ? 'bg-white/15 text-white'
+                          : 'bg-white/[0.03] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {st === 'ALL' ? 'ทั้งหมด' : st === 'Pending' ? 'รออนุมัติ' : st === 'Approved' ? 'อนุมัติแล้ว' : 'ปฏิเสธ'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-white/10 rounded-xl">
+                {filteredWorks.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-400">ไม่มีรายการผลงานในหมวดนี้</p>
+                ) : (
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-white/10 bg-[#070B16] text-xs text-slate-400 whitespace-nowrap">
+                      <tr>
+                        <th className="py-3 px-4">รหัสผลงาน</th>
+                        <th className="py-3 px-4">ชื่อผลงาน</th>
+                        <th className="py-3 px-4">ผู้ส่ง (รหัส)</th>
+                        <th className="py-3 px-4">ชั้น / ห้อง</th>
+                        <th className="py-3 px-4">ปี</th>
+                        <th className="py-3 px-4 text-right">โหวต</th>
+                        <th className="py-3 px-4">สถานะ</th>
+                        <th className="py-3 px-4 text-right">จัดการ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {filteredWorks.map((w) => (
+                        <tr key={w.workId} className="hover:bg-white/[0.02]">
+                          <td className="py-3 px-4 font-mono-tabular text-xs text-blue-400 whitespace-nowrap">
+                            {w.workId}
+                          </td>
+                          <td className="py-3 px-4 text-white font-medium max-w-[240px]">
+                            <div className="truncate" title={w.workTitle}>{w.workTitle}</div>
+                            <div className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                              <FolderOpen className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{w.driveFolderPath}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+                            {w.studentName}{' '}
+                            <span className="font-mono-tabular text-xs text-slate-500">({w.studentId})</span>
+                          </td>
+                          <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+                            {w.classLevel} / {w.room}
+                          </td>
+                          <td className="py-3 px-4 tabular-nums text-slate-300 whitespace-nowrap">
+                            {w.academicYear}
+                          </td>
+                          <td className="py-3 px-4 tabular-nums text-right font-semibold text-white whitespace-nowrap">
+                            {w.voteCount}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span
+                              className={`text-xs font-medium ${
+                                w.status === 'Approved'
+                                  ? 'text-emerald-400'
+                                  : w.status === 'Pending'
+                                  ? 'text-amber-400'
+                                  : 'text-rose-400'
+                              }`}
+                            >
+                              {w.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(w.workId, 'Approved')}
+                                title="อนุมัติ"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 flex items-center gap-1"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>อนุมัติ</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateStatus(w.workId, 'Rejected')}
+                                title="ปฏิเสธ"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600/15 text-amber-300 border border-amber-500/30 hover:bg-amber-600/25 flex items-center gap-1"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                <span>ปฏิเสธ</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingWork({ ...w })}
+                                title="แก้ไข"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-white/5 text-slate-200 border border-white/10 hover:bg-white/10 flex items-center gap-1"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteWork(w.workId)}
+                                title="ลบ"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-600/15 text-rose-300 border border-rose-500/30 hover:bg-rose-600/25 flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Student Roster */}
+          {tab === 'students' && overview && (
+            <div className="space-y-6">
+              <div className="p-4 rounded-xl bg-blue-950/30 border border-blue-500/30 text-sm text-blue-100">
+                ระบบเปิดสิทธิ์ให้รหัสนักเรียน 5 หลัก ตั้งแต่ <span className="font-mono-tabular font-semibold text-white">10000</span> ถึง{' '}
+                <span className="font-mono-tabular font-semibold text-white">50000</span> สามารถกรอกส่งผลงานและโหวตได้ทั้งหมดโดยอัตโนมัติ (สามารถเพิ่มรายชื่อพิเศษหรือระงับสิทธิ์เฉพาะรหัสได้ด้านล่าง)
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <form
+                  onSubmit={handleAddStudent}
+                  className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-4"
+                >
+                  <h2 className="text-lg font-bold text-white">เพิ่ม/อัปเดตรายชื่อนักเรียน</h2>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={newSid}
+                      onChange={(e) => setNewSid(e.target.value)}
+                      placeholder="รหัสนักเรียน (เช่น 69011)"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={newSname}
+                      onChange={(e) => setNewSname(e.target.value)}
+                      placeholder="ชื่อ-นามสกุล"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    />
+                    <select
+                      value={newSclass}
+                      onChange={(e) => setNewSclass(e.target.value as ClassLevel)}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    >
+                      {['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'].map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      value={newSroom}
+                      onChange={(e) => setNewSroom(e.target.value)}
+                      placeholder="ห้อง (เช่น M3.1)"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={newSyear}
+                      onChange={(e) => setNewSyear(e.target.value)}
+                      placeholder="ปีการศึกษา"
+                      className="col-span-2 min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>บันทึกรายชื่อ</span>
+                  </button>
+                </form>
+
+                <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-4">
+                  <h2 className="text-lg font-bold text-white">นำเข้าข้อมูลแบบกลุ่ม (CSV)</h2>
+                  <p className="text-xs text-slate-400">
+                    รูปแบบ: รหัสนักเรียน,ชื่อ-นามสกุล,ระดับชั้น,ห้องเรียน,ปีการศึกษา (1 บรรทัดต่อ 1 คน)
+                  </p>
+                  <textarea
+                    rows={4}
+                    value={csvText}
+                    onChange={(e) => setCsvText(e.target.value)}
+                    placeholder="69012,สมชาย ใจดี,ม.4,M4.1,2569"
+                    className="w-full p-3 rounded-xl bg-[#070B16] border border-white/15 text-white text-xs font-mono-tabular"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCsvImport}
+                    className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold text-white bg-white/10 hover:bg-white/15 flex items-center gap-2"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>นำเข้ารายชื่อ</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-[#0D1426] border border-white/10 rounded-2xl overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-white/10 text-xs text-slate-400">
+                    <tr>
+                      <th className="py-3.5 px-5">รหัสนักเรียน</th>
+                      <th className="py-3.5 px-5">ชื่อ-นามสกุล</th>
+                      <th className="py-3.5 px-5">ชั้น/ห้อง</th>
+                      <th className="py-3.5 px-5">ปีการศึกษา</th>
+                      <th className="py-3.5 px-5">สถานะ</th>
+                      <th className="py-3.5 px-5 text-right">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {overview.students.map((s) => (
+                      <tr key={`${s.studentId}-${s.academicYear}`} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-5 font-mono-tabular text-blue-400">{s.studentId}</td>
+                        <td className="py-3 px-5 text-white">{s.studentName}</td>
+                        <td className="py-3 px-5 text-slate-300">
+                          {s.classLevel} / {s.room}
+                        </td>
+                        <td className="py-3 px-5 tabular-nums text-slate-300">{s.academicYear}</td>
+                        <td className="py-3 px-5">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStudent(s)}
+                            className={`text-xs font-medium ${
+                              s.activeStatus === 'Active' ? 'text-emerald-400' : 'text-rose-400'
+                            }`}
+                          >
+                            {s.activeStatus}
+                          </button>
+                        </td>
+                        <td className="py-3 px-5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStudent(s)}
+                            className="text-xs text-rose-400 hover:text-rose-300"
+                          >
+                            ลบ
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 3: Vote Audit Logs */}
+          {tab === 'votes' && overview && (
+            <div className="bg-[#0D1426] border border-white/10 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-white/10 text-xs text-slate-400">
+                  <tr>
+                    <th className="py-3.5 px-5">Vote ID</th>
+                    <th className="py-3.5 px-5">รหัสนักเรียนผู้โหวต</th>
+                    <th className="py-3.5 px-5">รหัสผลงาน (WorkID)</th>
+                    <th className="py-3.5 px-5">ปีการศึกษา</th>
+                    <th className="py-3.5 px-5">วันที่โหวต</th>
+                    <th className="py-3.5 px-5">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {overview.votes.map((v) => (
+                    <tr key={v.voteId} className="hover:bg-white/[0.02]">
+                      <td className="py-3 px-5 font-mono-tabular text-xs text-slate-300">{v.voteId}</td>
+                      <td className="py-3 px-5 font-mono-tabular text-blue-400">{v.studentId}</td>
+                      <td className="py-3 px-5 font-mono-tabular text-white">{v.workId}</td>
+                      <td className="py-3 px-5 tabular-nums text-slate-300">{v.academicYear}</td>
+                      <td className="py-3 px-5 tabular-nums text-xs text-slate-400">
+                        {new Date(v.voteDate).toLocaleString('th-TH')}
+                      </td>
+                      <td className="py-3 px-5 text-xs text-emerald-400">{v.voteStatus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Tab 4: Settings */}
+          {tab === 'settings' && settingsForm && (
+            <form
+              onSubmit={handleSaveSettings}
+              className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 md:p-8 space-y-6"
+            >
+              <h2 className="text-xl font-bold text-white">ตั้งค่าระบบ (SETTINGS Sheet)</h2>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">ชื่อเว็บไซต์</label>
+                  <input
+                    type="text"
+                    value={settingsForm.siteName}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, siteName: e.target.value })}
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">ปีการศึกษาปัจจุบัน</label>
+                  <input
+                    type="text"
+                    value={settingsForm.currentAcademicYear}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, currentAcademicYear: e.target.value })
+                    }
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">
+                    Google Drive Root Folder ID (Activities)
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.driveFolderId}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, driveFolderId: e.target.value })
+                    }
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">
+                    Google Spreadsheet ID (จาก URL ของไฟล์ Sheet)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="เช่น 1AbCdeFgHiJkLmNoPqRsTuVwXyZ..."
+                    value={settingsForm.spreadsheetId}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, spreadsheetId: e.target.value })
+                    }
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm font-mono-tabular"
+                  />
+                </div>
+                <div className="md:col-span-2 bg-[#070B16] border border-blue-500/25 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-white flex items-center gap-2">
+                        <Link2 className="w-4 h-4 text-blue-400" />
+                        <span>เชื่อมต่อ Google Sheets & Google Drive อัตโนมัติ (Apps Script Web App URL)</span>
+                      </div>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        เมื่อวางลิงก์ <code className="text-blue-300">.../exec</code> จาก Google Apps Script ของคุณ ระบบจะส่งวิดีโอ ภาพปก ผลงาน และคะแนนโหวตขึ้น Sheet & Drive ให้อัตโนมัติทุกครั้งที่มีการส่งจากหน้าเว็บนี้
+                      </p>
+                    </div>
+                  </div>
+
+                  <input
+                    type="url"
+                    placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                    value={settingsForm.gasWebAppUrl || ''}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, gasWebAppUrl: e.target.value })
+                    }
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#0D1426] border border-white/15 text-white text-sm font-mono-tabular"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={gasTesting || gasSyncing}
+                      onClick={handleTestGasConnection}
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-blue-200 bg-blue-600/20 border border-blue-500/35 hover:bg-blue-600/30 disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${gasTesting ? 'animate-spin' : ''}`} />
+                      <span>{gasTesting ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ Sheet & Drive'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={gasTesting || gasSyncing}
+                      onClick={handleSyncAllToGas}
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-emerald-200 bg-emerald-600/20 border border-emerald-500/35 hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                      <Upload className={`w-3.5 h-3.5 ${gasSyncing ? 'animate-pulse' : ''}`} />
+                      <span>{gasSyncing ? 'กำลังซิงค์ข้อมูล...' : 'ซิงค์ผลงานทั้งหมดเข้า Sheet & Drive ตอนนี้'}</span>
+                    </button>
+                  </div>
+
+                  {gasTestResult && (
+                    <div
+                      className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                        gasTestResult.ok
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                      }`}
+                    >
+                      {gasTestResult.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                      )}
+                      <div className="space-y-1">
+                        <div>{gasTestResult.message}</div>
+                        {gasTestResult.spreadsheetUrl && (
+                          <a
+                            href={gasTestResult.spreadsheetUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-300 underline"
+                          >
+                            <span>เปิดไฟล์ Google Sheets</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {!gasTestResult && settingsForm.gasLastSyncError && (
+                    <div className="p-3 rounded-xl border bg-amber-500/10 border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                      <span>บันทึกล่าสุดพบปัญหาการซิงค์: {settingsForm.gasLastSyncError}</span>
+                    </div>
+                  )}
+
+                  <ol className="text-[11px] text-slate-400 space-y-1 list-decimal list-inside pt-1 border-t border-white/10">
+                    <li>เปิด Google Sheets ของคุณ &gt; <strong>Extensions &gt; Apps Script</strong> แล้วคัดลอกไฟล์ในแท็บ <strong>โค้ด Google Apps Script</strong> (โดยเฉพาะ <code className="text-slate-200">Code.gs</code> ล่าสุดที่มี <code className="text-slate-200">doPost</code>) ไปวาง</li>
+                    <li>รันฟังก์ชัน <code className="text-slate-200">setupDatabaseAndDrive</code> 1 ครั้งเพื่ออนุญาตสิทธิ์ Google Sheets และ Google Drive</li>
+                    <li>กด <strong>Deploy &gt; New deployment &gt; Web app</strong> ตั้งค่า <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วนำ URL <code className="text-slate-200">.../exec</code> มาวางด้านบน</li>
+                  </ol>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">
+                    ขนาดไฟล์สูงสุด (MB — อย่างน้อย 50 MB สูงสุด 500 MB)
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    max={500}
+                    value={settingsForm.maxFileSizeMB}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, maxFileSizeMB: Number(e.target.value) })
+                    }
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1.5">สีหลักของเว็บไซต์</label>
+                  <input
+                    type="color"
+                    value={settingsForm.primaryColor}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, primaryColor: e.target.value })
+                    }
+                    className="w-full h-[44px] px-2 rounded-xl bg-[#070B16] border border-white/15"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.submitOpen}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, submitOpen: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span>เปิดรับการส่งผลงาน (Submit Open)</span>
+                </label>
+
+                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.voteOpen}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, voteOpen: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span>เปิดระบบโหวต (Vote Open)</span>
+                </label>
+
+                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.requireStudentVerification}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        requireStudentVerification: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span>ตรวจสอบรหัสนักเรียนกับฐานข้อมูล STUDENTS</span>
+                </label>
+
+                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.autoAcademicYear}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        autoAcademicYear: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span>เปลี่ยนปีการศึกษาอัตโนมัติตามปฏิทินไทย (เริ่ม พ.ค.)</span>
+                </label>
+
+                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.allowMultipleWorksPerYear}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        allowMultipleWorksPerYear: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span>อนุญาตให้นักเรียนส่งได้มากกว่า 1 ผลงานต่อปีการศึกษา</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="min-h-[46px] px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500"
+              >
+                บันทึกการตั้งค่า
+              </button>
+            </form>
+          )}
+
+          {/* Tab 5: Google Apps Script 9 Deliverables Viewer & Zip Export */}
+          {tab === 'gas' && (
+            <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                    <Code2 className="w-5 h-5 text-blue-400" />
+                    <span>โค้ดสำหรับติดตั้งบน Google Apps Script (ครบ 9 ไฟล์)</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    เชื่อมต่อ Google Drive โฟลเดอร์ Activities (1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d) และ Google Sheets ทั้ง 4 ชีต
+                  </p>
+                </div>
+
+                <a
+                  href="/api/gas/download-zip"
+                  className="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>ดาวน์โหลดทั้ง 9 ไฟล์ (.ZIP)</span>
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-4 space-y-1.5">
+                  {gasFiles.map((file) => (
+                    <button
+                      key={file.filename}
+                      type="button"
+                      onClick={() => setSelectedGasFile(file.filename)}
+                      className={`w-full text-left p-3 rounded-xl border transition-colors ${
+                        selectedGasFile === file.filename
+                          ? 'bg-blue-600/15 border-blue-500/40 text-white'
+                          : 'bg-[#070B16] border-white/10 text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="font-mono-tabular text-xs font-semibold">{file.filename}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
+                        {file.description}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-8 bg-[#070B16] border border-white/10 rounded-xl overflow-hidden flex flex-col">
+                  <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                    <span className="font-mono-tabular text-xs font-semibold text-blue-400">
+                      {selectedGasFile}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(currentGasContent);
+                        onSuccessToast(`คัดลอกโค้ดไฟล์ ${selectedGasFile} แล้ว`);
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-200 flex items-center gap-1.5"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>คัดลอกโค้ด</span>
+                    </button>
+                  </div>
+                  <pre className="p-4 text-xs font-mono-tabular text-slate-200 overflow-auto max-h-[540px] leading-relaxed">
+                    {currentGasContent}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Edit Work Modal */}
+      {editingWork && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEditWork}
+            className="w-full max-w-lg bg-[#0D1426] border border-white/15 rounded-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">แก้ไขข้อมูลผลงาน ({editingWork.workId})</h3>
+              <button
+                type="button"
+                onClick={() => setEditingWork(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">ชื่อผลงาน</label>
+                <input
+                  type="text"
+                  required
+                  value={editingWork.workTitle}
+                  onChange={(e) => setEditingWork({ ...editingWork, workTitle: e.target.value })}
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">ชื่อผู้ส่ง</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingWork.studentName}
+                    onChange={(e) => setEditingWork({ ...editingWork, studentName: e.target.value })}
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">ห้องเรียน</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingWork.room}
+                    onChange={(e) => setEditingWork({ ...editingWork, room: e.target.value })}
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">คำอธิบาย</label>
+                <textarea
+                  rows={3}
+                  value={editingWork.description}
+                  onChange={(e) => setEditingWork({ ...editingWork, description: e.target.value })}
+                  className="w-full p-3 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingWork(null)}
+                className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-slate-300 bg-white/5"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="min-h-[42px] px-5 py-2 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500"
+              >
+                บันทึกการแก้ไข
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};
