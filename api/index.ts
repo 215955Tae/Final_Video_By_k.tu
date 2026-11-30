@@ -607,6 +607,99 @@ function runBackgroundOrAwait(task: () => Promise<void>, label: string): Promise
   }
 }
 
+let lastGasPullAt = 0;
+
+async function pullStateFromGasIfNeeded(force = false): Promise<void> {
+  if (!IS_SERVERLESS) return;
+  const now = Date.now();
+  if (!force && now - lastGasPullAt < 10_000) return;
+
+  const currentDb = readDb();
+  const gasUrl = currentDb.settings.gasWebAppUrl || '';
+  if (!gasUrl || !isValidGasUrl(gasUrl)) return;
+
+  lastGasPullAt = now;
+  const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+    currentDb.settings.spreadsheetId,
+    currentDb.settings.driveFolderId
+  );
+
+  try {
+    const resp = await callGasBridge(gasUrl, {
+      action: 'exportAll',
+      spreadsheetId: cleanSpreadsheetId,
+      driveFolderId: currentDb.settings.driveFolderId,
+    });
+    const remoteWorks = Array.isArray(resp.works) ? resp.works : null;
+    const remoteVotes = Array.isArray(resp.votes) ? resp.votes : null;
+    if (!remoteWorks) return;
+
+    await dbLock.runExclusive(() => {
+      const db = readDb();
+      const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+      const validStatuses: WorkStatus[] = ['Pending', 'Approved', 'Rejected'];
+      const mergedWorks = new Map<string, WorkRecord>();
+      for (const w of db.works) {
+        mergedWorks.set(w.workId, w);
+      }
+      for (const raw of remoteWorks) {
+        const item = raw as Record<string, unknown>;
+        const workId = String(item.workId || '').trim();
+        if (!workId) continue;
+        const cls = String(item.classLevel || 'ม.3').trim() as ClassLevel;
+        const st = String(item.status || 'Pending').trim() as WorkStatus;
+        const academicYear = sanitizeSegment(String(item.academicYear || getEffectiveAcademicYear(db.settings)));
+        const room = sanitizeSegment(String(item.room || 'M1.1'));
+        mergedWorks.set(workId, {
+          workId,
+          studentId: String(item.studentId || ''),
+          studentName: String(item.studentName || ''),
+          classLevel: validClasses.includes(cls) ? cls : 'ม.3',
+          room: room || 'M1.1',
+          academicYear: academicYear || getEffectiveAcademicYear(db.settings),
+          workTitle: String(item.workTitle || ''),
+          description: String(item.description || ''),
+          members: String(item.members || ''),
+          videoUrl: String(item.videoUrl || ''),
+          thumbnailUrl: String(item.thumbnailUrl || '/src/assets/images/thumb_sci_fi_alley_1795749966079.jpg'),
+          voteCount: Number(item.voteCount || 0),
+          status: validStatuses.includes(st) ? st : 'Pending',
+          submitDate: String(item.submitDate || new Date().toISOString()),
+          driveFolderPath: buildSafeDriveFolderPath(academicYear, room),
+        });
+      }
+      db.works = Array.from(mergedWorks.values());
+
+      if (remoteVotes) {
+        const mergedVotes = new Map<string, VoteRecord>();
+        for (const v of db.votes) {
+          mergedVotes.set(v.voteId, v);
+        }
+        for (const raw of remoteVotes) {
+          const item = raw as Record<string, unknown>;
+          const voteId = String(item.voteId || '').trim();
+          const workId = String(item.workId || '').trim();
+          if (!voteId || !workId) continue;
+          mergedVotes.set(voteId, {
+            voteId,
+            studentId: String(item.studentId || ''),
+            workId,
+            academicYear: String(item.academicYear || ''),
+            voteDate: String(item.voteDate || new Date().toISOString()),
+            voteStatus: item.voteStatus === 'Void' ? 'Void' : 'Valid',
+          });
+        }
+        db.votes = Array.from(mergedVotes.values());
+      }
+
+      reconcileVoteCounts(db);
+      writeDb(db);
+    });
+  } catch {
+    // Keep existing local snapshot if GAS script has not been updated with exportAll yet
+  }
+}
+
 async function generateStarterVideosIfNeeded() {
   if (IS_SERVERLESS) return;
   const db = readDb();
@@ -743,7 +836,8 @@ export function createShowcaseApp() {
   });
 
   // Public Dashboard
-  app.get('/api/dashboard', (_req, res) => {
+  app.get('/api/dashboard', async (_req, res) => {
+    await pullStateFromGasIfNeeded();
     const db = readDb();
     const approved = db.works.filter((w) => w.status === 'Approved');
     const currentYear = getEffectiveAcademicYear(db.settings);
@@ -1412,7 +1506,8 @@ export function createShowcaseApp() {
     next();
   });
 
-  app.get('/api/works', (req, res) => {
+  app.get('/api/works', async (req, res) => {
+    await pullStateFromGasIfNeeded();
     const db = readDb();
     const search = String(req.query.search || '').trim().toLowerCase();
     const classLevel = String(req.query.classLevel || '').trim();
@@ -1463,7 +1558,8 @@ export function createShowcaseApp() {
   });
 
   // Public Hall of Fame (Yearly Top 10 & All-Time Top 10 computed directly from VOTES)
-  app.get('/api/hall-of-fame', (req, res) => {
+  app.get('/api/hall-of-fame', async (req, res) => {
+    await pullStateFromGasIfNeeded();
     const db = readDb();
     const pubSettings = toPublicSettings(db);
     const selectedYear = String(req.query.year || pubSettings.currentAcademicYear);
@@ -1515,7 +1611,12 @@ export function createShowcaseApp() {
         return;
       }
       if (!db.settings.gasWebAppUrl || !isValidGasUrl(db.settings.gasWebAppUrl)) {
-        res.json({ enabled: false, serverless: IS_SERVERLESS });
+        res.json({
+          enabled: false,
+          serverless: IS_SERVERLESS,
+          reasonCode: 'missing_gas_url',
+          reason: 'ยังไม่ได้ตั้งค่า Google Apps Script Web App URL (GAS_WEB_APP_URL)',
+        });
         return;
       }
       const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
@@ -1535,7 +1636,12 @@ export function createShowcaseApp() {
       });
       const uploadUrl = String(resp.uploadUrl || '');
       if (!uploadUrl) {
-        res.json({ enabled: false, serverless: IS_SERVERLESS });
+        res.json({
+          enabled: false,
+          serverless: IS_SERVERLESS,
+          reasonCode: 'gas_bridge_error',
+          reason: 'Google Apps Script ไม่ได้ส่ง Upload URL กลับมา (โปรดอัปเดต Code.gs เวอร์ชันล่าสุด)',
+        });
         return;
       }
       res.json({ enabled: true, uploadUrl, serverless: IS_SERVERLESS });
@@ -1543,6 +1649,7 @@ export function createShowcaseApp() {
       res.json({
         enabled: false,
         serverless: IS_SERVERLESS,
+        reasonCode: 'gas_bridge_error',
         reason: err instanceof Error ? err.message : 'ไม่สามารถเปิดช่องทางอัปโหลด Google Drive ได้',
       });
     }
@@ -1740,7 +1847,8 @@ export function createShowcaseApp() {
   });
 
   // Protected Admin Routes
-  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
+    await pullStateFromGasIfNeeded();
     const db = readDb();
     const pubSettings = toPublicSettings(db);
     res.json({
@@ -1763,10 +1871,14 @@ export function createShowcaseApp() {
         totalStudents: db.students.length,
         totalVotes: db.votes.filter((v) => v.voteStatus === 'Valid').length,
       },
+      runtimeInfo: {
+        isServerless: IS_SERVERLESS,
+        hasEnvGasUrl: isValidGasUrl((process.env.GAS_WEB_APP_URL || '').trim()),
+      },
     });
   });
 
-  app.patch('/api/admin/works/:workId/status', requireAdmin, async (req, res) => {
+  const handleAdminWorkStatusUpdate = async (req: Request, res: Response) => {
     const workId = String(req.params.workId);
     const status = String(req.body?.status || '') as WorkStatus;
     if (!['Pending', 'Approved', 'Rejected'].includes(status)) {
@@ -1774,14 +1886,36 @@ export function createShowcaseApp() {
       return;
     }
 
-    const result = await dbLock.runExclusive(() => {
+    let result = await dbLock.runExclusive(() => {
       const db = readDb();
       const work = db.works.find((w) => w.workId === workId);
-      if (!work) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+      if (!work) return { status: 404 as const, body: { error: 'ไม่พบผลงาน' } };
       work.status = status;
       writeDb(db);
-      return { status: 200, snapshotSettings: { ...db.settings }, body: { work } };
+      return { status: 200 as const, snapshotSettings: { ...db.settings }, body: { work } };
     });
+
+    if (result.status === 404 && IS_SERVERLESS) {
+      await pullStateFromGasIfNeeded(true);
+      result = await dbLock.runExclusive(() => {
+        const db = readDb();
+        const work = db.works.find((w) => w.workId === workId);
+        if (!work) {
+          const hasGas = Boolean(db.settings.gasWebAppUrl && isValidGasUrl(db.settings.gasWebAppUrl));
+          return {
+            status: 404 as const,
+            body: {
+              error: hasGas
+                ? `ไม่พบผลงาน ${workId} ในระบบหรือ Google Sheets กรุณากดรีเฟรชหน้าเว็บ`
+                : `ไม่พบผลงาน ${workId} บนเซิร์ฟเวอร์เครื่องนี้ (Vercel แยกหน่วยความจำชั่วคราวแต่ละเครื่อง) — กรุณารีเฟรชหน้าหรือตั้งค่า GAS_WEB_APP_URL ใน Vercel เพื่อเก็บข้อมูลถาวรผ่าน Google Sheets`,
+            },
+          };
+        }
+        work.status = status;
+        writeDb(db);
+        return { status: 200 as const, snapshotSettings: { ...db.settings }, body: { work } };
+      });
+    }
 
     if (result.status === 200 && 'snapshotSettings' in result && result.snapshotSettings?.gasWebAppUrl) {
       const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
@@ -1800,14 +1934,26 @@ export function createShowcaseApp() {
     }
 
     res.status(result.status).json(result.body);
-  });
+  };
 
-  app.put('/api/admin/works/:workId', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/works/:workId/status', requireAdmin, handleAdminWorkStatusUpdate);
+  app.post('/api/admin/works/:workId/status', requireAdmin, handleAdminWorkStatusUpdate);
+
+  const handleAdminWorkEdit = async (req: Request, res: Response) => {
     const workId = String(req.params.workId);
     const result = await dbLock.runExclusive(() => {
       const db = readDb();
       const work = db.works.find((w) => w.workId === workId);
-      if (!work) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+      if (!work) {
+        return {
+          status: 404,
+          body: {
+            error: IS_SERVERLESS
+              ? `ไม่พบผลงาน ${workId} บนเซิร์ฟเวอร์เครื่องนี้ (กรุณารีเฟรชหน้าหรือตั้งค่า GAS_WEB_APP_URL บน Vercel)`
+              : 'ไม่พบผลงาน',
+          },
+        };
+      }
 
       const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
       if (req.body.workTitle) work.workTitle = String(req.body.workTitle).trim();
@@ -1842,14 +1988,26 @@ export function createShowcaseApp() {
     }
 
     res.status(result.status).json(result.body);
-  });
+  };
 
-  app.delete('/api/admin/works/:workId', requireAdmin, async (req, res) => {
+  app.put('/api/admin/works/:workId', requireAdmin, handleAdminWorkEdit);
+  app.post('/api/admin/works/:workId/edit', requireAdmin, handleAdminWorkEdit);
+
+  const handleAdminWorkDelete = async (req: Request, res: Response) => {
     const workId = String(req.params.workId);
     const result = await dbLock.runExclusive(() => {
       const db = readDb();
       const idx = db.works.findIndex((w) => w.workId === workId);
-      if (idx === -1) return { status: 404, body: { error: 'ไม่พบผลงาน' } };
+      if (idx === -1) {
+        return {
+          status: 404,
+          body: {
+            error: IS_SERVERLESS
+              ? `ไม่พบผลงาน ${workId} บนเซิร์ฟเวอร์เครื่องนี้ (กรุณารีเฟรชหน้าหรือตั้งค่า GAS_WEB_APP_URL บน Vercel)`
+              : 'ไม่พบผลงาน',
+          },
+        };
+      }
       db.works.splice(idx, 1);
       db.votes = db.votes.filter((v) => v.workId !== workId);
       reconcileVoteCounts(db);
@@ -1873,7 +2031,10 @@ export function createShowcaseApp() {
     }
 
     res.status(result.status).json(result.body);
-  });
+  };
+
+  app.delete('/api/admin/works/:workId', requireAdmin, handleAdminWorkDelete);
+  app.post('/api/admin/works/:workId/delete', requireAdmin, handleAdminWorkDelete);
 
   app.delete('/api/admin/works', requireAdmin, async (_req, res) => {
     const result = await dbLock.runExclusive(() => {

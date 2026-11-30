@@ -50,6 +50,10 @@ interface OverviewData {
     totalStudents: number;
     totalVotes: number;
   };
+  runtimeInfo?: {
+    isServerless: boolean;
+    hasEnvGasUrl: boolean;
+  };
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({
@@ -173,7 +177,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const handleUpdateStatus = async (workId: string, status: 'Approved' | 'Rejected' | 'Pending') => {
     if (!token) return;
-    const res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}/status`, {
+    const url = `/api/admin/works/${encodeURIComponent(workId)}/status`;
+    let res = await fetch(url, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -181,25 +186,57 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       },
       body: JSON.stringify({ status }),
     });
+    if (res.status === 403 || res.status === 405) {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+    }
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       onSuccessToast(`อัปเดตสถานะผลงาน ${workId} เป็น ${status}`);
       loadOverview();
       onDataChanged();
+    } else if (res.status === 401) {
+      onSetToken(null);
+      onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
     } else {
-      onErrorToast('ไม่สามารถอัปเดตสถานะได้');
+      onErrorToast(data.error || 'ไม่สามารถอัปเดตสถานะได้');
+      if (res.status === 404) {
+        loadOverview();
+      }
     }
   };
 
   const handleDeleteWork = async (workId: string) => {
     if (!token) return;
-    const res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}`, {
+    let res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (res.status === 403 || res.status === 405) {
+      res = await fetch(`/api/admin/works/${encodeURIComponent(workId)}/delete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       onSuccessToast(`ลบผลงาน ${workId} แล้ว`);
       loadOverview();
       onDataChanged();
+    } else if (res.status === 401) {
+      onSetToken(null);
+      onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+    } else {
+      onErrorToast(data.error || 'ไม่สามารถลบผลงานได้');
+      if (res.status === 404) {
+        loadOverview();
+      }
     }
   };
 
@@ -230,7 +267,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleSaveEditWork = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !editingWork) return;
-    const res = await fetch(`/api/admin/works/${encodeURIComponent(editingWork.workId)}`, {
+    let res = await fetch(`/api/admin/works/${encodeURIComponent(editingWork.workId)}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -238,13 +275,27 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       },
       body: JSON.stringify(editingWork),
     });
+    if (res.status === 403 || res.status === 405) {
+      res = await fetch(`/api/admin/works/${encodeURIComponent(editingWork.workId)}/edit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(editingWork),
+      });
+    }
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       onSuccessToast('บันทึกการแก้ไขผลงานแล้ว');
       setEditingWork(null);
       loadOverview();
       onDataChanged();
+    } else if (res.status === 401) {
+      onSetToken(null);
+      onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
     } else {
-      onErrorToast('บันทึกการแก้ไขไม่สำเร็จ');
+      onErrorToast(data.error || 'บันทึกการแก้ไขไม่สำเร็จ');
     }
   };
 
@@ -1080,6 +1131,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <li>คัดลอกไฟล์ <code className="text-slate-200">Code.gs</code> เวอร์ชันล่าสุด (ที่มีฟังก์ชัน <code className="text-slate-200">doPost</code>) จากแท็บ <strong>โค้ด Google Apps Script</strong> ไปวางทับใน Apps Script แล้วกด Save</li>
                     <li>รันฟังก์ชัน <code className="text-slate-200">setupDatabaseAndDrive</code> 1 ครั้งเพื่ออนุญาตสิทธิ์ Google Sheets และ Google Drive</li>
                     <li>กด <strong>Deploy &gt; Manage deployments &gt; รูปดินสอ (Edit) &gt; เลือก Version: New version</strong> (หรือ New deployment) ตั้ง <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วกด Deploy เพื่อรับ/อัปเดตลิงก์ <code className="text-slate-200">.../exec</code></li>
+                    {overview?.runtimeInfo?.isServerless && !overview?.runtimeInfo?.hasEnvGasUrl && (
+                      <li className="text-amber-300 font-medium">
+                        สำคัญสำหรับ Vercel: หลังทดสอบผ่านแล้ว กรุณานำลิงก์ <code className="text-amber-200">.../exec</code> ไปเพิ่มเป็น Environment Variable ชื่อ <code className="text-amber-200">GAS_WEB_APP_URL</code> ในหน้า Vercel Project Settings แล้ว Redeploy เพื่อให้อัปโหลดไฟล์ขนาดเกิน 2.5 MB ตรงเข้า Google Drive ได้ทุกเซสชัน
+                      </li>
+                    )}
                   </ol>
                 </div>
                 <div>

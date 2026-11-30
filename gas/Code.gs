@@ -1159,6 +1159,10 @@ function doPost(e) {
       return jsonResponse_(deleteWorkFromBridge_(payload));
     }
 
+    if (action === 'exportAll') {
+      return jsonResponse_(exportAllFromBridge_(payload));
+    }
+
     return jsonResponse_({ success: false, error: 'Unknown bridge action: ' + action });
   } catch (err) {
     return jsonResponse_({
@@ -1353,5 +1357,48 @@ function deleteWorkFromBridge_(payload) {
     }
   }
   return { success: true };
+}
+
+function exportAllFromBridge_(payload) {
+  const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
+  ensureSheetsInitialized_(ss, payload.driveFolderId);
+
+  const worksSheet = ss.getSheetByName(CONFIG.SHEETS.WORKS);
+  const works = worksSheet && worksSheet.getLastRow() > 1
+    ? worksSheet.getRange(2, 1, worksSheet.getLastRow() - 1, 14).getValues().map((r) => ({
+        workId: String(r[0] || '').trim(),
+        studentId: String(r[1] || '').trim(),
+        studentName: String(r[2] || '').trim(),
+        classLevel: String(r[3] || '').trim(),
+        room: String(r[4] || '').trim(),
+        academicYear: String(r[5] || '').trim(),
+        workTitle: String(r[6] || '').trim(),
+        description: String(r[7] || '').trim(),
+        members: String(r[8] || '').trim(),
+        videoUrl: String(r[9] || '').trim(),
+        thumbnailUrl: String(r[10] || '').trim(),
+        voteCount: Number(r[11] || 0),
+        status: String(r[12] || 'Pending').trim(),
+        submitDate: r[13] instanceof Date ? r[13].toISOString() : String(r[13] || ''),
+      })).filter((w) => Boolean(w.workId))
+    : [];
+
+  const votesSheet = ss.getSheetByName(CONFIG.SHEETS.VOTES);
+  const votes = votesSheet && votesSheet.getLastRow() > 1
+    ? votesSheet.getRange(2, 1, votesSheet.getLastRow() - 1, 6).getValues().map((r) => ({
+        voteId: String(r[0] || '').trim(),
+        studentId: String(r[1] || '').trim(),
+        workId: String(r[2] || '').trim(),
+        academicYear: String(r[3] || '').trim(),
+        voteDate: r[4] instanceof Date ? r[4].toISOString() : String(r[4] || ''),
+        voteStatus: String(r[5] || 'Valid').trim(),
+      })).filter((v) => Boolean(v.voteId))
+    : [];
+
+  return {
+    success: true,
+    works: works,
+    votes: votes,
+  };
 }
 

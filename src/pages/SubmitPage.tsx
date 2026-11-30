@@ -605,7 +605,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
     const serverless = Boolean(parsedSession.data.serverless);
     const uploadUrl = String(parsedSession.data.uploadUrl || '');
+    const reasonCode = String(parsedSession.data.reasonCode || '');
+    const reason = String(parsedSession.data.reason || '');
     if (!parsedSession.data.enabled || !uploadUrl) {
+      if (serverless) {
+        const msg =
+          reasonCode === 'missing_gas_url'
+            ? 'ไม่สามารถอัปโหลดไฟล์ขนาดเกิน 2.5 MB บน Vercel ได้ เนื่องจากยังไม่ได้ตั้งค่าตัวแปรสภาพแวดล้อม GAS_WEB_APP_URL — กรุณาให้ผู้ดูแลระบบเพิ่ม GAS_WEB_APP_URL (ลิงก์ .../exec ของ Google Apps Script) ใน Vercel > Settings > Environment Variables แล้ว Deploy ใหม่ เพื่อให้ระบบอัปโหลดไฟล์ใหญ่ตรงเข้า Google Drive ได้สูงสุด 500 MB (หรือลดขนาดไฟล์ให้ไม่เกิน 2.5 MB)'
+            : `ไม่สามารถเปิดช่องทางอัปโหลดตรงเข้า Google Drive บน Vercel ได้ (${reason || 'กรุณาตรวจสอบการตั้งค่า Google Apps Script'}) — โปรดตรวจสอบว่าได้อัปเดต Code.gs เวอร์ชันล่าสุดและ Deploy เป็น Web App แบบ Anyone แล้ว`;
+        return { ok: false, fallback: false, error: msg, serverless };
+      }
       return { ok: false, fallback: true, error: '', serverless };
     }
 
@@ -642,7 +651,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         if (putRes.ok) {
           const driveData = (await putRes.json().catch(() => ({}))) as { id?: string };
           if (!driveData.id) {
-            return { ok: false, fallback: true, error: 'ไม่พบ File ID จาก Google Drive', serverless };
+            return {
+              ok: false,
+              fallback: !serverless,
+              error: 'ไม่พบ File ID จาก Google Drive หลังอัปโหลด',
+              serverless,
+            };
           }
           driveFileId = driveData.id;
           setUploadProgress(92);
@@ -651,17 +665,29 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
         return {
           ok: false,
-          fallback: true,
-          error: `อัปโหลดเข้า Google Drive ไม่สำเร็จ (HTTP ${putRes.status})`,
+          fallback: !serverless,
+          error: `อัปโหลดตรงเข้า Google Drive ไม่สำเร็จ (HTTP ${putRes.status}) — กรุณาตรวจสอบว่าได้คัดลอก Code.gs ล่าสุดและ Deploy เป็น Web App (New version) แล้ว`,
           serverless,
         };
       }
     } catch {
-      return { ok: false, fallback: true, error: '', serverless };
+      return {
+        ok: false,
+        fallback: !serverless,
+        error: serverless
+          ? 'เบราว์เซอร์ไม่สามารถส่งไฟล์ตรงเข้า Google Drive ได้ (CORS/Network) — กรุณาตรวจสอบว่าได้อัปเดต Code.gs ล่าสุดที่มีการส่ง Origin และ Deploy เป็น Web App (New version) แบบ Anyone แล้ว'
+          : '',
+        serverless,
+      };
     }
 
     if (!driveFileId) {
-      return { ok: false, fallback: true, error: '', serverless };
+      return {
+        ok: false,
+        fallback: !serverless,
+        error: serverless ? 'อัปโหลดเข้า Google Drive ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' : '',
+        serverless,
+      };
     }
 
     setUploadStageText('กำลังบันทึกข้อมูลผลงานเข้า Google Sheets...');
@@ -1146,7 +1172,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         if (!finalParsed.isJson && finalRes.status === 403) {
           setProxyBlocked(true);
         }
-        const msg = String(finalParsed.data.error || 'ไม่สามารถส่งผลงานได้');
+        const msg =
+          finalRes.status === 404 && knownServerless
+            ? 'เซิร์ฟเวอร์ Vercel แยกการประมวลผลระหว่างคำขออัปโหลด — กรุณาตั้งค่า GAS_WEB_APP_URL ใน Vercel Environment Variables เพื่ออัปโหลดไฟล์ใหญ่ตรงเข้า Google Drive (สูงสุด 500 MB) หรือใช้ไฟล์ขนาดไม่เกิน 2.5 MB'
+            : String(finalParsed.data.error || 'ไม่สามารถส่งผลงานได้');
         setErrorMsg(msg);
         onErrorToast(msg);
       }
