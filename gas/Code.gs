@@ -7,7 +7,7 @@
 
 const CONFIG = {
   ROOT_DRIVE_FOLDER_ID: '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d', // โฟลเดอร์หลัก Activities
-  SPREADSHEET_ID: '', // ใส่ ID ของ Google Spreadsheet หรือปล่อยว่างหากรันแบบ Container-bound Script
+  SPREADSHEET_ID: '13H0F7mRSHKw2HVy2ouVWDiRnuV6-bO0f9HSGuHjUbbQ', // Google Spreadsheet ID
   SHEETS: {
     WORKS: 'WORKS',
     VOTES: 'VOTES',

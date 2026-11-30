@@ -78,6 +78,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Edit Work Modal
   const [editingWork, setEditingWork] = useState<AdminWork | null>(null);
+  const [updatingWorkId, setUpdatingWorkId] = useState<string | null>(null);
   const [confirmClearAllWorks, setConfirmClearAllWorks] = useState(false);
   const [clearingAllWorks, setClearingAllWorks] = useState(false);
 
@@ -176,39 +177,46 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   };
 
   const handleUpdateStatus = async (workId: string, status: 'Approved' | 'Rejected' | 'Pending') => {
-    if (!token) return;
-    const url = `/api/admin/works/${encodeURIComponent(workId)}/status`;
-    let res = await fetch(url, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status }),
-    });
-    if (res.status === 403 || res.status === 405) {
-      res = await fetch(url, {
-        method: 'POST',
+    if (!token || updatingWorkId) return;
+    setUpdatingWorkId(workId);
+    try {
+      const url = `/api/admin/works/${encodeURIComponent(workId)}/status`;
+      let res = await fetch(url, {
+        method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ status }),
       });
-    }
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      onSuccessToast(`อัปเดตสถานะผลงาน ${workId} เป็น ${status}`);
-      loadOverview();
-      onDataChanged();
-    } else if (res.status === 401) {
-      onSetToken(null);
-      onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
-    } else {
-      onErrorToast(data.error || 'ไม่สามารถอัปเดตสถานะได้');
-      if (res.status === 404) {
-        loadOverview();
+      if (res.status === 403 || res.status === 405) {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ status }),
+        });
       }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onSuccessToast(`อัปเดตสถานะผลงาน ${workId} เป็น ${status}`);
+        loadOverview();
+        onDataChanged();
+      } else if (res.status === 401) {
+        onSetToken(null);
+        onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      } else {
+        onErrorToast(data.error || 'ไม่สามารถอัปเดตสถานะได้');
+        if (res.status === 404) {
+          loadOverview();
+        }
+      }
+    } catch {
+      onErrorToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่ออัปเดตสถานะได้');
+    } finally {
+      setUpdatingWorkId(null);
     }
   };
 
@@ -748,18 +756,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
+                                disabled={updatingWorkId === w.workId}
                                 onClick={() => handleUpdateStatus(w.workId, 'Approved')}
                                 title="อนุมัติ"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                <span>อนุมัติ</span>
+                                <span>{updatingWorkId === w.workId ? 'กำลังบันทึก...' : 'อนุมัติ'}</span>
                               </button>
                               <button
                                 type="button"
+                                disabled={updatingWorkId === w.workId}
                                 onClick={() => handleUpdateStatus(w.workId, 'Rejected')}
                                 title="ปฏิเสธ"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600/15 text-amber-300 border border-amber-500/30 hover:bg-amber-600/25 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600/15 text-amber-300 border border-amber-500/30 hover:bg-amber-600/25 disabled:opacity-50 flex items-center gap-1"
                               >
                                 <X className="w-3.5 h-3.5" />
                                 <span>ปฏิเสธ</span>
@@ -997,6 +1007,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </label>
                   <input
                     type="text"
+                    name="showcase_drive_folder_id"
+                    autoComplete="off"
+                    data-lpignore="true"
                     value={settingsForm.driveFolderId}
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, driveFolderId: e.target.value })
@@ -1010,6 +1023,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </label>
                   <input
                     type="text"
+                    name="showcase_spreadsheet_id"
+                    autoComplete="off"
+                    data-lpignore="true"
                     placeholder="เว้นว่างได้ หรือใส่ ID จาก docs.google.com/spreadsheets/d/..."
                     value={settingsForm.spreadsheetId}
                     onChange={(e) =>
@@ -1048,6 +1064,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
                   <input
                     type="url"
+                    name="showcase_gas_webapp_url"
+                    autoComplete="off"
+                    data-lpignore="true"
                     placeholder="https://script.google.com/macros/s/AKfycb.../exec"
                     value={settingsForm.gasWebAppUrl || ''}
                     onChange={(e) =>

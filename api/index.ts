@@ -47,16 +47,37 @@ const UPLOADS_DIR = !IS_SERVERLESS && isDirWritable(BUNDLED_UPLOADS_DIR)
 
 const GAS_DIR = path.join(ROOT_DIR, 'gas');
 
+const FIXED_DRIVE_FOLDER_ID = '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d';
+const FIXED_SPREADSHEET_ID = '13H0F7mRSHKw2HVy2ouVWDiRnuV6-bO0f9HSGuHjUbbQ';
+const FIXED_GAS_WEB_APP_URL =
+  'https://script.google.com/macros/s/AKfycbwac9fS6Lenu9s8TyLBMoBFvGlL26PSTmkpzaXfGCWSZxCJeWnWxLt_5eWdm9sKghZz/exec';
+
+function getOrCreateLocalSessionSecret(): string {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const secretFile = path.join(DATA_DIR, '.session-secret');
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf-8').trim();
+      if (/^[a-f0-9]{64}$/.test(existing)) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
   (IS_SERVERLESS
     ? crypto
         .createHash('sha256')
         .update(
-          `${process.env.ADMIN_PASSCODE || 'showcase-serverless'}:${process.env.VERCEL_PROJECT_ID || process.env.GAS_WEB_APP_URL || 'ktufinalvideosystem'}`
+          `${process.env.ADMIN_PASSCODE || 'showcase-serverless'}:${process.env.VERCEL_PROJECT_ID || process.env.GAS_WEB_APP_URL || FIXED_GAS_WEB_APP_URL}`
         )
         .digest('hex')
-    : crypto.randomBytes(32).toString('hex'));
+    : getOrCreateLocalSessionSecret());
 
 export type ClassLevel = 'ม.1' | 'ม.2' | 'ม.3' | 'ม.4' | 'ม.5' | 'ม.6';
 export type WorkStatus = 'Pending' | 'Approved' | 'Rejected';
@@ -181,6 +202,11 @@ function buildSafeDriveFolderPath(year: string, room: string): string {
   return `Activities/1. ผลงานปี ${cleanYear}/2. ห้องเรียน ${cleanRoom}`;
 }
 
+function isValidGoogleResourceId(id?: string): boolean {
+  const clean = String(id || '').trim();
+  return /^[A-Za-z0-9_-]{15,120}$/.test(clean);
+}
+
 function applySettingsDefaults(settings: SystemSettings): SystemSettings {
   const envGasUrl = (process.env.GAS_WEB_APP_URL || '').trim();
   const envSpreadsheetId = (process.env.SPREADSHEET_ID || '').trim();
@@ -189,45 +215,35 @@ function applySettingsDefaults(settings: SystemSettings): SystemSettings {
   if (typeof settings.autoAcademicYear !== 'boolean') {
     settings.autoAcademicYear = true;
   }
-  if (typeof settings.gasWebAppUrl !== 'string') {
-    settings.gasWebAppUrl = '';
+
+  const defaultDriveId = isValidGoogleResourceId(envDriveFolderId)
+    ? envDriveFolderId
+    : FIXED_DRIVE_FOLDER_ID;
+  if (!isValidGoogleResourceId(settings.driveFolderId)) {
+    settings.driveFolderId = defaultDriveId;
   }
-  if (!settings.gasWebAppUrl && isValidGasUrl(envGasUrl)) {
-    settings.gasWebAppUrl = envGasUrl;
-  }
+
+  const defaultSheetId = isValidGoogleResourceId(envSpreadsheetId)
+    ? envSpreadsheetId
+    : FIXED_SPREADSHEET_ID;
   if (
-    envSpreadsheetId &&
-    (!settings.spreadsheetId || settings.spreadsheetId === 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS')
+    !isValidGoogleResourceId(settings.spreadsheetId) ||
+    settings.spreadsheetId === 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS' ||
+    settings.spreadsheetId.trim() === settings.driveFolderId.trim()
   ) {
-    settings.spreadsheetId = envSpreadsheetId;
+    settings.spreadsheetId = defaultSheetId;
   }
-  if (
-    envDriveFolderId &&
-    (!settings.driveFolderId || settings.driveFolderId === '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d')
-  ) {
-    settings.driveFolderId = envDriveFolderId;
+
+  const defaultGasUrl = isValidGasUrl(envGasUrl) ? envGasUrl : FIXED_GAS_WEB_APP_URL;
+  if (typeof settings.gasWebAppUrl !== 'string' || !isValidGasUrl(settings.gasWebAppUrl)) {
+    settings.gasWebAppUrl = defaultGasUrl;
   }
+
   return settings;
 }
 
 function createInitialDatabase(): DatabaseSchema {
-  const starterStudents: StudentRecord[] = [
-    { studentId: '69001', studentName: 'ธนกฤต วัฒนากูล', classLevel: 'ม.6', room: 'M6.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69002', studentName: 'ณัฐณิชา สุขสวัสดิ์', classLevel: 'ม.5', room: 'M5.2', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69003', studentName: 'ปวริศร์ เจริญพร', classLevel: 'ม.4', room: 'M4.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69004', studentName: 'กัญญารัตน์ พิมพ์ใจ', classLevel: 'ม.6', room: 'M6.2', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69005', studentName: 'ภูริชญ์ ศรีธนา', classLevel: 'ม.3', room: 'M3.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69006', studentName: 'อภิชญา มณีรัตน์', classLevel: 'ม.2', room: 'M2.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69007', studentName: 'ศุภกร แสงทอง', classLevel: 'ม.1', room: 'M1.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69008', studentName: 'พิชญาภา อินทร์แก้ว', classLevel: 'ม.6', room: 'M6.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69009', studentName: 'วรเมธ รัตนโชติ', classLevel: 'ม.5', room: 'M5.1', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '69010', studentName: 'ชลธิชา นาควิเชียร', classLevel: 'ม.4', room: 'M4.2', academicYear: '2569', activeStatus: 'Active' },
-    { studentId: '68001', studentName: 'กิตติภพ ดำรงค์', classLevel: 'ม.3', room: 'M3.1', academicYear: '2568', activeStatus: 'Active' },
-    { studentId: '68002', studentName: 'แพรวา จันทร์เพ็ญ', classLevel: 'ม.6', room: 'M6.2', academicYear: '2568', activeStatus: 'Active' },
-    { studentId: '68003', studentName: 'รัชชานนท์ บุญมา', classLevel: 'ม.5', room: 'M5.1', academicYear: '2568', activeStatus: 'Active' },
-    { studentId: '68004', studentName: 'สิริยากร วงศ์สุวรรณ', classLevel: 'ม.4', room: 'M4.1', academicYear: '2568', activeStatus: 'Active' },
-    { studentId: '68005', studentName: 'อธิปัตย์ คงคา', classLevel: 'ม.2', room: 'M2.2', academicYear: '2568', activeStatus: 'Active' },
-  ];
+  const starterStudents: StudentRecord[] = [];
 
   const starterWorks: WorkRecord[] = [];
 
@@ -241,9 +257,9 @@ function createInitialDatabase(): DatabaseSchema {
       siteName: 'Student Video Showcase',
       currentAcademicYear: getThaiAcademicYear(),
       autoAcademicYear: true,
-      driveFolderId: '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d',
-      spreadsheetId: 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS',
-      gasWebAppUrl: '',
+      driveFolderId: FIXED_DRIVE_FOLDER_ID,
+      spreadsheetId: FIXED_SPREADSHEET_ID,
+      gasWebAppUrl: FIXED_GAS_WEB_APP_URL,
       maxFileSizeMB: 100,
       submitOpen: true,
       voteOpen: true,
@@ -612,7 +628,7 @@ let lastGasPullAt = 0;
 async function pullStateFromGasIfNeeded(force = false): Promise<void> {
   if (!IS_SERVERLESS) return;
   const now = Date.now();
-  if (!force && now - lastGasPullAt < 10_000) return;
+  if (!force && now - lastGasPullAt < 30_000) return;
 
   const currentDb = readDb();
   const gasUrl = currentDb.settings.gasWebAppUrl || '';
@@ -638,10 +654,7 @@ async function pullStateFromGasIfNeeded(force = false): Promise<void> {
       const db = readDb();
       const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
       const validStatuses: WorkStatus[] = ['Pending', 'Approved', 'Rejected'];
-      const mergedWorks = new Map<string, WorkRecord>();
-      for (const w of db.works) {
-        mergedWorks.set(w.workId, w);
-      }
+      const syncedWorks: WorkRecord[] = [];
       for (const raw of remoteWorks) {
         const item = raw as Record<string, unknown>;
         const workId = String(item.workId || '').trim();
@@ -650,7 +663,7 @@ async function pullStateFromGasIfNeeded(force = false): Promise<void> {
         const st = String(item.status || 'Pending').trim() as WorkStatus;
         const academicYear = sanitizeSegment(String(item.academicYear || getEffectiveAcademicYear(db.settings)));
         const room = sanitizeSegment(String(item.room || 'M1.1'));
-        mergedWorks.set(workId, {
+        syncedWorks.push({
           workId,
           studentId: String(item.studentId || ''),
           studentName: String(item.studentName || ''),
@@ -668,19 +681,16 @@ async function pullStateFromGasIfNeeded(force = false): Promise<void> {
           driveFolderPath: buildSafeDriveFolderPath(academicYear, room),
         });
       }
-      db.works = Array.from(mergedWorks.values());
+      db.works = syncedWorks;
 
       if (remoteVotes) {
-        const mergedVotes = new Map<string, VoteRecord>();
-        for (const v of db.votes) {
-          mergedVotes.set(v.voteId, v);
-        }
+        const syncedVotes: VoteRecord[] = [];
         for (const raw of remoteVotes) {
           const item = raw as Record<string, unknown>;
           const voteId = String(item.voteId || '').trim();
           const workId = String(item.workId || '').trim();
           if (!voteId || !workId) continue;
-          mergedVotes.set(voteId, {
+          syncedVotes.push({
             voteId,
             studentId: String(item.studentId || ''),
             workId,
@@ -689,14 +699,14 @@ async function pullStateFromGasIfNeeded(force = false): Promise<void> {
             voteStatus: item.voteStatus === 'Void' ? 'Void' : 'Valid',
           });
         }
-        db.votes = Array.from(mergedVotes.values());
+        db.votes = syncedVotes;
       }
 
       reconcileVoteCounts(db);
       writeDb(db);
     });
   } catch {
-    // Keep existing local snapshot if GAS script has not been updated with exportAll yet
+    // Keep existing local snapshot if GAS script request temporarily fails
   }
 }
 
@@ -1848,7 +1858,7 @@ export function createShowcaseApp() {
 
   // Protected Admin Routes
   app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
-    await pullStateFromGasIfNeeded();
+    await pullStateFromGasIfNeeded(true);
     const db = readDb();
     const pubSettings = toPublicSettings(db);
     res.json({
@@ -1873,7 +1883,7 @@ export function createShowcaseApp() {
       },
       runtimeInfo: {
         isServerless: IS_SERVERLESS,
-        hasEnvGasUrl: isValidGasUrl((process.env.GAS_WEB_APP_URL || '').trim()),
+        hasEnvGasUrl: isValidGasUrl((process.env.GAS_WEB_APP_URL || '').trim()) || isValidGasUrl(FIXED_GAS_WEB_APP_URL),
       },
     });
   });
@@ -1892,7 +1902,12 @@ export function createShowcaseApp() {
       if (!work) return { status: 404 as const, body: { error: 'ไม่พบผลงาน' } };
       work.status = status;
       writeDb(db);
-      return { status: 200 as const, snapshotSettings: { ...db.settings }, body: { work } };
+      return {
+        status: 200 as const,
+        updatedWork: { ...work },
+        snapshotSettings: { ...db.settings },
+        body: { work },
+      };
     });
 
     if (result.status === 404 && IS_SERVERLESS) {
@@ -1913,23 +1928,43 @@ export function createShowcaseApp() {
         }
         work.status = status;
         writeDb(db);
-        return { status: 200 as const, snapshotSettings: { ...db.settings }, body: { work } };
+        return {
+          status: 200 as const,
+          updatedWork: { ...work },
+          snapshotSettings: { ...db.settings },
+          body: { work },
+        };
       });
     }
 
-    if (result.status === 200 && 'snapshotSettings' in result && result.snapshotSettings?.gasWebAppUrl) {
+    if (
+      result.status === 200 &&
+      'updatedWork' in result &&
+      result.updatedWork &&
+      result.snapshotSettings?.gasWebAppUrl
+    ) {
+      lastGasPullAt = Date.now();
       const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
         result.snapshotSettings.spreadsheetId,
         result.snapshotSettings.driveFolderId
       );
       await runBackgroundOrAwait(async () => {
-        await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
-          action: 'updateWorkStatus',
-          spreadsheetId: cleanSpreadsheetId,
-          driveFolderId: result.snapshotSettings!.driveFolderId,
-          workId,
-          status,
-        });
+        try {
+          await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+            action: 'updateWorkStatus',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: result.snapshotSettings!.driveFolderId,
+            workId,
+            status,
+          });
+        } catch {
+          await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+            action: 'syncWork',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: result.snapshotSettings!.driveFolderId,
+            work: result.updatedWork,
+          });
+        }
       }, 'GAS status sync error');
     }
 
@@ -2180,12 +2215,31 @@ export function createShowcaseApp() {
       if (s.siteName) db.settings.siteName = String(s.siteName).trim();
       if (typeof s.autoAcademicYear === 'boolean') db.settings.autoAcademicYear = s.autoAcademicYear;
       if (s.currentAcademicYear) db.settings.currentAcademicYear = sanitizeSegment(String(s.currentAcademicYear));
-      if (s.driveFolderId) db.settings.driveFolderId = String(s.driveFolderId).trim();
-      if (s.spreadsheetId !== undefined) db.settings.spreadsheetId = String(s.spreadsheetId).trim();
+      if (typeof s.driveFolderId === 'string') {
+        const cleanDrive = s.driveFolderId.trim();
+        if (cleanDrive && !isValidGoogleResourceId(cleanDrive)) {
+          return {
+            status: 400,
+            body: { error: 'Google Drive Root Folder ID ไม่ถูกต้อง (กรุณาใช้ ID ที่ถูกต้องจาก Google Drive)' },
+          };
+        }
+        db.settings.driveFolderId = cleanDrive || FIXED_DRIVE_FOLDER_ID;
+      }
+      if (s.spreadsheetId !== undefined) {
+        const cleanSheet = String(s.spreadsheetId).trim();
+        if (cleanSheet && !isValidGoogleResourceId(cleanSheet)) {
+          return {
+            status: 400,
+            body: { error: 'Google Spreadsheet ID ไม่ถูกต้อง (กรุณาใช้ ID จาก URL ของ Google Sheets)' },
+          };
+        }
+        db.settings.spreadsheetId = cleanSheet || FIXED_SPREADSHEET_ID;
+      }
       if (rawGasUrl !== undefined) {
-        db.settings.gasWebAppUrl = rawGasUrl;
+        db.settings.gasWebAppUrl = rawGasUrl || FIXED_GAS_WEB_APP_URL;
         db.settings.gasLastSyncError = '';
       }
+      applySettingsDefaults(db.settings);
       if (s.maxFileSizeMB !== undefined) {
         const mb = Number(s.maxFileSizeMB);
         if (!Number.isNaN(mb) && mb >= 50 && mb <= 500) db.settings.maxFileSizeMB = mb;

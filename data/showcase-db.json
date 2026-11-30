@@ -1,141 +1,20 @@
 {
   "works": [],
   "votes": [],
-  "students": [
-    {
-      "studentId": "69001",
-      "studentName": "ธนกฤต วัฒนากูล",
-      "classLevel": "ม.6",
-      "room": "M6.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69002",
-      "studentName": "ณัฐณิชา สุขสวัสดิ์",
-      "classLevel": "ม.5",
-      "room": "M5.2",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69003",
-      "studentName": "ปวริศร์ เจริญพร",
-      "classLevel": "ม.4",
-      "room": "M4.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69004",
-      "studentName": "กัญญารัตน์ พิมพ์ใจ",
-      "classLevel": "ม.6",
-      "room": "M6.2",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69005",
-      "studentName": "ภูริชญ์ ศรีธนา",
-      "classLevel": "ม.3",
-      "room": "M3.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69006",
-      "studentName": "อภิชญา มณีรัตน์",
-      "classLevel": "ม.2",
-      "room": "M2.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69007",
-      "studentName": "ศุภกร แสงทอง",
-      "classLevel": "ม.1",
-      "room": "M1.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69008",
-      "studentName": "พิชญาภา อินทร์แก้ว",
-      "classLevel": "ม.6",
-      "room": "M6.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69009",
-      "studentName": "วรเมธ รัตนโชติ",
-      "classLevel": "ม.5",
-      "room": "M5.1",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "69010",
-      "studentName": "ชลธิชา นาควิเชียร",
-      "classLevel": "ม.4",
-      "room": "M4.2",
-      "academicYear": "2569",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "68001",
-      "studentName": "กิตติภพ ดำรงค์",
-      "classLevel": "ม.3",
-      "room": "M3.1",
-      "academicYear": "2568",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "68002",
-      "studentName": "แพรวา จันทร์เพ็ญ",
-      "classLevel": "ม.6",
-      "room": "M6.2",
-      "academicYear": "2568",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "68003",
-      "studentName": "รัชชานนท์ บุญมา",
-      "classLevel": "ม.5",
-      "room": "M5.1",
-      "academicYear": "2568",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "68004",
-      "studentName": "สิริยากร วงศ์สุวรรณ",
-      "classLevel": "ม.4",
-      "room": "M4.1",
-      "academicYear": "2568",
-      "activeStatus": "Active"
-    },
-    {
-      "studentId": "68005",
-      "studentName": "อธิปัตย์ คงคา",
-      "classLevel": "ม.2",
-      "room": "M2.2",
-      "academicYear": "2568",
-      "activeStatus": "Active"
-    }
-  ],
+  "students": [],
   "settings": {
     "siteName": "Student Video Showcase",
     "currentAcademicYear": "2569",
-    "driveFolderId": "21595",
-    "spreadsheetId": "21595",
+    "autoAcademicYear": true,
+    "driveFolderId": "1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d",
+    "spreadsheetId": "13H0F7mRSHKw2HVy2ouVWDiRnuV6-bO0f9HSGuHjUbbQ",
+    "gasWebAppUrl": "https://script.google.com/macros/s/AKfycbwac9fS6Lenu9s8TyLBMoBFvGlL26PSTmkpzaXfGCWSZxCJeWnWxLt_5eWdm9sKghZz/exec",
     "maxFileSizeMB": 100,
     "submitOpen": true,
     "voteOpen": true,
     "primaryColor": "#2563EB",
     "requireStudentVerification": true,
-    "allowMultipleWorksPerYear": false,
-    "autoAcademicYear": true,
-    "gasWebAppUrl": ""
+    "allowMultipleWorksPerYear": false
   },
   "adminCredential": null
 }
