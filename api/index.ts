@@ -502,7 +502,11 @@ async function recordGasSyncResult(errorMsg: string) {
   });
 }
 
-async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
+async function syncSingleWorkToGas(
+  work: WorkRecord,
+  settings: SystemSettings,
+  uploadedDriveFileId?: string
+) {
   if (!settings.gasWebAppUrl || !isValidGasUrl(settings.gasWebAppUrl)) return;
 
   const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(settings.spreadsheetId, settings.driveFolderId);
@@ -515,24 +519,28 @@ async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
       work,
     };
 
-    const localVideoPath = resolveLocalAssetPath(work.videoUrl);
-    if (localVideoPath) {
-      const videoSize = fs.statSync(localVideoPath).size;
-      if (videoSize > 0 && videoSize <= 18 * 1024 * 1024) {
-        payload.videoBase64 = fs.readFileSync(localVideoPath).toString('base64');
-      } else if (videoSize > 18 * 1024 * 1024) {
-        const initResp = await callGasBridge(settings.gasWebAppUrl, {
-          action: 'initDriveUpload',
-          spreadsheetId: cleanSpreadsheetId,
-          driveFolderId: settings.driveFolderId,
-          academicYear: work.academicYear,
-          room: work.room,
-          workId: work.workId,
-          fileSize: videoSize,
-        });
-        const uploadUrl = String(initResp.uploadUrl || '');
-        if (uploadUrl) {
-          payload.uploadedVideoFileId = await uploadFileToDriveResumable(uploadUrl, localVideoPath);
+    if (uploadedDriveFileId) {
+      payload.uploadedVideoFileId = uploadedDriveFileId;
+    } else {
+      const localVideoPath = resolveLocalAssetPath(work.videoUrl);
+      if (localVideoPath) {
+        const videoSize = fs.statSync(localVideoPath).size;
+        if (videoSize > 0 && videoSize <= 18 * 1024 * 1024) {
+          payload.videoBase64 = fs.readFileSync(localVideoPath).toString('base64');
+        } else if (videoSize > 18 * 1024 * 1024) {
+          const initResp = await callGasBridge(settings.gasWebAppUrl, {
+            action: 'initDriveUpload',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: settings.driveFolderId,
+            academicYear: work.academicYear,
+            room: work.room,
+            workId: work.workId,
+            fileSize: videoSize,
+          });
+          const uploadUrl = String(initResp.uploadUrl || '');
+          if (uploadUrl) {
+            payload.uploadedVideoFileId = await uploadFileToDriveResumable(uploadUrl, localVideoPath);
+          }
         }
       }
     }
@@ -547,8 +555,22 @@ async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
       }
     }
 
-    await callGasBridge(settings.gasWebAppUrl, payload);
-    await recordGasSyncResult('');
+    const syncResp = await callGasBridge(settings.gasWebAppUrl, payload);
+    await dbLock.runExclusive(() => {
+      const db = readDb();
+      const target = db.works.find((item) => item.workId === work.workId);
+      if (target) {
+        if (typeof syncResp.videoUrl === 'string' && syncResp.videoUrl.includes('drive.google.com')) {
+          target.videoUrl = syncResp.videoUrl;
+        }
+        if (typeof syncResp.thumbnailUrl === 'string' && syncResp.thumbnailUrl.includes('drive.google.com')) {
+          target.thumbnailUrl = syncResp.thumbnailUrl;
+        }
+      }
+      db.settings.gasLastSyncAt = new Date().toISOString();
+      db.settings.gasLastSyncError = '';
+      writeDb(db);
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await recordGasSyncResult(msg);
@@ -805,6 +827,127 @@ export function createShowcaseApp() {
     return (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   };
 
+  const validateVideoUploadRequest = (
+    db: DatabaseSchema,
+    body: Record<string, unknown>
+  ):
+    | {
+        ok: true;
+        studentName: string;
+        studentId: string;
+        classLevel: ClassLevel;
+        room: string;
+        academicYear: string;
+        workTitle: string;
+        description: string;
+        fileName: string;
+        fileSize: number;
+      }
+    | { ok: false; status: number; error: string } => {
+    if (!db.settings.submitOpen) {
+      return { ok: false, status: 403, error: 'ระบบปิดรับการส่งผลงานชั่วคราว' };
+    }
+
+    const studentName = String(body.studentName || '').trim();
+    const studentId = String(body.studentId || '').trim();
+    const classLevel = String(body.classLevel || '').trim() as ClassLevel;
+    const room = sanitizeSegment(String(body.room || '').trim());
+    const academicYear = sanitizeSegment(
+      String(body.academicYear || getEffectiveAcademicYear(db.settings)).trim()
+    );
+    const workTitle = String(body.workTitle || '').trim();
+    const description = String(body.description || '').trim();
+    const fileName = String(body.fileName || '').trim();
+    const fileSize = Number(body.fileSize || 0);
+
+    const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+    if (
+      !studentName ||
+      !studentId ||
+      !validClasses.includes(classLevel) ||
+      !room ||
+      !academicYear ||
+      !workTitle ||
+      !description
+    ) {
+      return { ok: false, status: 400, error: 'กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน' };
+    }
+
+    if (!fileName.toLowerCase().endsWith('.mp4')) {
+      return { ok: false, status: 400, error: 'รองรับเฉพาะไฟล์วิดีโอสกุล .MP4 เท่านั้น' };
+    }
+
+    const maxBytes = db.settings.maxFileSizeMB * 1024 * 1024;
+    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
+      return {
+        ok: false,
+        status: 400,
+        error: `ขนาดไฟล์วิดีโอเกินกำหนดสูงสุด (${db.settings.maxFileSizeMB} MB)`,
+      };
+    }
+
+    if (db.settings.requireStudentVerification) {
+      const studentRecord = db.students.find(
+        (s) => s.studentId === studentId && s.academicYear === academicYear
+      );
+      if (studentRecord) {
+        if (studentRecord.activeStatus !== 'Active') {
+          return {
+            ok: false,
+            status: 403,
+            error: 'รหัสนักเรียนนี้ถูกระงับสิทธิ์การส่งผลงานชั่วคราว',
+          };
+        }
+      } else if (!(/^\d{5}$/.test(studentId) && Number(studentId) >= 10000 && Number(studentId) <= 50000)) {
+        return {
+          ok: false,
+          status: 403,
+          error: `รหัสนักเรียน ${studentId} ไม่มีสิทธิ์ (กรุณากรอกรหัส 5 หลัก ตั้งแต่ 10000–50000 หรือรหัสที่มีในรายชื่อปีการศึกษา ${academicYear})`,
+        };
+      }
+    }
+
+    const sameTitleDup = db.works.some(
+      (w) =>
+        w.studentId === studentId &&
+        w.academicYear === academicYear &&
+        w.workTitle.trim().toLowerCase() === workTitle.toLowerCase()
+    );
+    if (sameTitleDup) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'คุณได้ส่งผลงานชื่อนี้ในปีการศึกษานี้ไปแล้ว',
+      };
+    }
+
+    if (!db.settings.allowMultipleWorksPerYear) {
+      const alreadySubmitted = db.works.some(
+        (w) => w.studentId === studentId && w.academicYear === academicYear && w.status !== 'Rejected'
+      );
+      if (alreadySubmitted) {
+        return {
+          ok: false,
+          status: 409,
+          error: `รหัสนักเรียน ${studentId} ได้ส่งผลงานในปีการศึกษา ${academicYear} แล้ว`,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      studentName,
+      studentId,
+      classLevel,
+      room,
+      academicYear,
+      workTitle,
+      description,
+      fileName,
+      fileSize,
+    };
+  };
+
   const createUploadSession = (
     body: Record<string, unknown>
   ): { status: number; body: Record<string, unknown> } => {
@@ -817,8 +960,9 @@ export function createShowcaseApp() {
     const fileName = String(body.fileName || '').trim();
     const fileSize = Number(body.fileSize || 0);
     const reqChunkSize = Number(body.chunkSizeBytes || CHUNK_SIZE_BYTES);
+    const maxChunkSize = IS_SERVERLESS ? 2 * 1024 * 1024 : 1024 * 1024;
     const usedChunkSize =
-      Number.isFinite(reqChunkSize) && reqChunkSize >= 1024 && reqChunkSize <= 1024 * 1024
+      Number.isFinite(reqChunkSize) && reqChunkSize >= 1024 && reqChunkSize <= maxChunkSize
         ? Math.floor(reqChunkSize)
         : CHUNK_SIZE_BYTES;
 
@@ -831,81 +975,9 @@ export function createShowcaseApp() {
         return { status: 400, body: { error: 'ขนาดภาพหน้าปกต้องไม่เกิน 5 MB' } };
       }
     } else {
-      const studentName = String(body.studentName || '').trim();
-      const studentId = String(body.studentId || '').trim();
-      const classLevel = String(body.classLevel || '').trim() as ClassLevel;
-      const room = sanitizeSegment(String(body.room || '').trim());
-      const academicYear = sanitizeSegment(String(body.academicYear || getEffectiveAcademicYear(db.settings)).trim());
-      const workTitle = String(body.workTitle || '').trim();
-      const description = String(body.description || '').trim();
-
-      const validClasses: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
-      if (!studentName || !studentId || !validClasses.includes(classLevel) || !room || !academicYear || !workTitle || !description) {
-        return { status: 400, body: { error: 'กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน' } };
-      }
-
-      if (!fileName.toLowerCase().endsWith('.mp4')) {
-        return { status: 400, body: { error: 'รองรับเฉพาะไฟล์วิดีโอสกุล .MP4 เท่านั้น' } };
-      }
-
-      const maxBytes = db.settings.maxFileSizeMB * 1024 * 1024;
-      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
-        return { status: 400, body: { error: `ขนาดไฟล์วิดีโอเกินกำหนดสูงสุด (${db.settings.maxFileSizeMB} MB)` } };
-      }
-
-      const checkStudentEligibility = (
-        targetDb: DatabaseSchema,
-        sid: string,
-        year: string,
-        actionLabel: 'ส่งผลงาน' | 'โหวต'
-      ): { ok: true } | { ok: false; error: string } => {
-        const studentRecord = targetDb.students.find(
-          (s) => s.studentId === sid && s.academicYear === year
-        );
-        if (studentRecord) {
-          if (studentRecord.activeStatus !== 'Active') {
-            return {
-              ok: false,
-              error: `รหัสนักเรียนนี้ถูกระงับสิทธิ์การ${actionLabel}ชั่วคราว`,
-            };
-          }
-          return { ok: true };
-        }
-        const isRangeFiveDigit =
-          /^\d{5}$/.test(sid) && Number(sid) >= 10000 && Number(sid) <= 50000;
-        if (isRangeFiveDigit) {
-          return { ok: true };
-        }
-        return {
-          ok: false,
-          error: `รหัสนักเรียน ${sid} ไม่มีสิทธิ์ (กรุณากรอกรหัส 5 หลัก ตั้งแต่ 10000–50000 หรือรหัสที่มีในรายชื่อปีการศึกษา ${year})`,
-        };
-      };
-
-      if (db.settings.requireStudentVerification) {
-        const eligibility = checkStudentEligibility(db, studentId, academicYear, 'ส่งผลงาน');
-        if (!eligibility.ok) {
-          return { status: 403, body: { error: eligibility.error } };
-        }
-      }
-
-      const sameTitleDup = db.works.some(
-        (w) =>
-          w.studentId === studentId &&
-          w.academicYear === academicYear &&
-          w.workTitle.trim().toLowerCase() === workTitle.toLowerCase()
-      );
-      if (sameTitleDup) {
-        return { status: 409, body: { error: 'คุณได้ส่งผลงานชื่อนี้ในปีการศึกษานี้ไปแล้ว' } };
-      }
-
-      if (!db.settings.allowMultipleWorksPerYear) {
-        const alreadySubmitted = db.works.some(
-          (w) => w.studentId === studentId && w.academicYear === academicYear && w.status !== 'Rejected'
-        );
-        if (alreadySubmitted) {
-          return { status: 409, body: { error: `รหัสนักเรียน ${studentId} ได้ส่งผลงานในปีการศึกษา ${academicYear} แล้ว` } };
-        }
+      const check = validateVideoUploadRequest(db, body);
+      if (!check.ok) {
+        return { status: check.status, body: { error: check.error } };
       }
     }
 
@@ -934,7 +1006,14 @@ export function createShowcaseApp() {
       JSON.stringify({ kind, fileName, fileSize, totalChunks: Math.ceil(fileSize / usedChunkSize), createdAt: Date.now() })
     );
 
-    return { status: 200, body: { uploadId, chunkSizeBytes: usedChunkSize } };
+    return {
+      status: 200,
+      body: {
+        uploadId,
+        chunkSizeBytes: usedChunkSize,
+        serverless: IS_SERVERLESS,
+      },
+    };
   };
 
   const saveChunkBuffer = (
@@ -1063,8 +1142,15 @@ export function createShowcaseApp() {
 
         let resolvedVideoSize = 0;
         let chunkMeta: { totalChunks: number; fileSize: number; fileName: string } | null = null;
+        const rawDriveFileId = String(body.uploadedDriveFileId || '').trim();
+        const uploadedDriveFileId = /^[A-Za-z0-9_-]{10,128}$/.test(rawDriveFileId) ? rawDriveFileId : '';
+        const videoBase64 = typeof body.videoBase64 === 'string' ? body.videoBase64.trim() : '';
+        let inlineVideoBuffer: Buffer | null = null;
 
-        if (chunkSessionDir) {
+        if (uploadedDriveFileId) {
+          const declaredSize = Number(body.fileSize || 0);
+          resolvedVideoSize = Number.isFinite(declaredSize) && declaredSize > 0 ? declaredSize : 1;
+        } else if (chunkSessionDir) {
           const metaPath = path.join(chunkSessionDir, 'meta.json');
           if (!fs.existsSync(metaPath)) {
             return { status: 400, body: { error: 'ไม่พบข้อมูลไฟล์วิดีโอที่อัปโหลด' } };
@@ -1080,6 +1166,10 @@ export function createShowcaseApp() {
           if (resolvedVideoSize !== chunkMeta!.fileSize) {
             return { status: 400, body: { error: 'ขนาดไฟล์วิดีโอที่ประกอบได้ไม่ครบถ้วน กรุณาส่งใหม่อีกครั้ง' } };
           }
+        } else if (videoBase64) {
+          const videoEnc = body.videoEncoding === 'base64url' ? 'base64url' : 'base64';
+          inlineVideoBuffer = Buffer.from(videoBase64, videoEnc);
+          resolvedVideoSize = inlineVideoBuffer.length;
         } else if (videoFile) {
           const isMp4 =
             videoFile.mimetype === 'video/mp4' ||
@@ -1089,7 +1179,10 @@ export function createShowcaseApp() {
           }
           resolvedVideoSize = videoFile.size;
         } else {
-          return { status: 400, body: { error: 'กรุณาอัปโหลดไฟล์วิดีโอ (.mp4)' } };
+          return {
+            status: 404,
+            body: { error: 'ไม่พบเซสชันอัปโหลด กรุณาลองส่งใหม่อีกครั้ง' },
+          };
         }
 
         const maxBytes = db.settings.maxFileSizeMB * 1024 * 1024;
@@ -1180,7 +1273,10 @@ export function createShowcaseApp() {
 
         const videoFileName = `${workId}.mp4`;
         const finalVideoPath = path.join(videosDir, videoFileName);
-        if (chunkSessionDir && chunkMeta) {
+        let videoUrl = `/uploads/${folderRel}/Videos/${videoFileName}`;
+        if (uploadedDriveFileId) {
+          videoUrl = `https://drive.google.com/file/d/${uploadedDriveFileId}/preview`;
+        } else if (chunkSessionDir && chunkMeta) {
           const fd = fs.openSync(finalVideoPath, 'w');
           try {
             for (let i = 0; i < chunkMeta.totalChunks; i++) {
@@ -1193,10 +1289,11 @@ export function createShowcaseApp() {
           }
           fs.rmSync(chunkSessionDir, { recursive: true, force: true });
           chunkSessionDir = null;
+        } else if (inlineVideoBuffer) {
+          fs.writeFileSync(finalVideoPath, inlineVideoBuffer);
         } else if (videoFile) {
           fs.renameSync(videoFile.path, finalVideoPath);
         }
-        const videoUrl = `/uploads/${folderRel}/Videos/${videoFileName}`;
 
         let thumbnailUrl = '/src/assets/images/thumb_sci_fi_alley_1795749966079.jpg';
         if (thumbFile) {
@@ -1264,6 +1361,7 @@ export function createShowcaseApp() {
         return {
           status: 201,
           createdWork: newWork,
+          uploadedDriveFileId,
           snapshotSettings: { ...db.settings },
           body: {
             message: 'ส่งผลงานสำเร็จ! รอผู้ดูแลระบบตรวจสอบและอนุมัติเพื่อแสดงในคลังผลงาน',
@@ -1276,7 +1374,7 @@ export function createShowcaseApp() {
         cleanupTemp();
       } else if ('createdWork' in result && result.createdWork && result.snapshotSettings?.gasWebAppUrl) {
         await runBackgroundOrAwait(
-          () => syncSingleWorkToGas(result.createdWork!, result.snapshotSettings!),
+          () => syncSingleWorkToGas(result.createdWork!, result.snapshotSettings!, result.uploadedDriveFileId),
           'Background GAS work sync failed'
         );
       }
@@ -1407,6 +1505,49 @@ export function createShowcaseApp() {
   });
 
   // Upload endpoints
+  app.post('/api/works/drive-session', async (req, res) => {
+    try {
+      const db = readDb();
+      const body = extractPayload(req);
+      const check = validateVideoUploadRequest(db, body);
+      if (!check.ok) {
+        res.status(check.status).json({ error: check.error });
+        return;
+      }
+      if (!db.settings.gasWebAppUrl || !isValidGasUrl(db.settings.gasWebAppUrl)) {
+        res.json({ enabled: false, serverless: IS_SERVERLESS });
+        return;
+      }
+      const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+        db.settings.spreadsheetId,
+        db.settings.driveFolderId
+      );
+      const tempWorkId = `VID-${check.academicYear}-TMP-${Date.now()}`;
+      const resp = await callGasBridge(db.settings.gasWebAppUrl, {
+        action: 'initDriveUpload',
+        spreadsheetId: cleanSpreadsheetId,
+        driveFolderId: db.settings.driveFolderId,
+        academicYear: check.academicYear,
+        room: check.room,
+        workId: tempWorkId,
+        fileSize: check.fileSize,
+        origin: String(body.origin || req.headers.origin || ''),
+      });
+      const uploadUrl = String(resp.uploadUrl || '');
+      if (!uploadUrl) {
+        res.json({ enabled: false, serverless: IS_SERVERLESS });
+        return;
+      }
+      res.json({ enabled: true, uploadUrl, serverless: IS_SERVERLESS });
+    } catch (err) {
+      res.json({
+        enabled: false,
+        serverless: IS_SERVERLESS,
+        reason: err instanceof Error ? err.message : 'ไม่สามารถเปิดช่องทางอัปโหลด Google Drive ได้',
+      });
+    }
+  });
+
   app.post(['/api/upload/init', '/api/works/session'], maybeFormFields, handleSessionInit);
   app.put(['/api/upload/init', '/api/works/session'], handleSessionInit);
   app.get(['/api/upload/init', '/api/works/session'], handleSessionInit);

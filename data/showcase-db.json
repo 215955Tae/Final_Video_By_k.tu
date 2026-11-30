@@ -126,14 +126,16 @@
   "settings": {
     "siteName": "Student Video Showcase",
     "currentAcademicYear": "2569",
-    "driveFolderId": "1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d",
-    "spreadsheetId": "GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS",
+    "driveFolderId": "21595",
+    "spreadsheetId": "21595",
     "maxFileSizeMB": 100,
     "submitOpen": true,
     "voteOpen": true,
     "primaryColor": "#2563EB",
     "requireStudentVerification": true,
-    "allowMultipleWorksPerYear": false
+    "allowMultipleWorksPerYear": false,
+    "autoAcademicYear": true,
+    "gasWebAppUrl": ""
   },
   "adminCredential": null
 }

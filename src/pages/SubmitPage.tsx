@@ -461,8 +461,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     sliceBlob: Blob,
     transport: UploadTransport,
     label: string
-  ): Promise<{ ok: true } | { ok: false; error: string; proxy403: boolean }> => {
+  ): Promise<{ ok: true } | { ok: false; error: string; proxy403: boolean; status: number }> => {
     let lastErr = '';
+    let lastStatus = 500;
     const encoded = transport === 'get-hex' ? await blobToHex(sliceBlob) : await blobToBase64Url(sliceBlob);
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -494,6 +495,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         });
       }
 
+      lastStatus = chunkRes.status;
       const parsed = await parseResponseSafe(chunkRes, label);
       if (chunkRes.ok) {
         return { ok: true };
@@ -506,11 +508,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         chunkRes.status !== 408 &&
         chunkRes.status !== 429
       ) {
-        return { ok: false, error: lastErr, proxy403: isProxy403 };
+        return { ok: false, error: lastErr, proxy403: isProxy403, status: lastStatus };
       }
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }
-    return { ok: false, error: lastErr, proxy403: false };
+    return { ok: false, error: lastErr, proxy403: false, status: lastStatus };
   };
 
   const uploadBlobChunks = async (
@@ -518,13 +520,17 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     blob: Blob,
     chunkSize: number,
     transport: UploadTransport,
-    onProgress: (completed: number, total: number) => void
-  ): Promise<{ ok: true } | { ok: false; error: string; proxy403: boolean }> => {
+    onProgress: (completed: number, total: number) => void,
+    forcedConcurrency?: number
+  ): Promise<{ ok: true } | { ok: false; error: string; proxy403: boolean; status: number }> => {
     const totalChunks = Math.ceil(blob.size / chunkSize);
-    const concurrency = transport === 'get' || transport === 'get-hex' ? 8 : 3;
+    const concurrency =
+      forcedConcurrency ?? (transport === 'get' || transport === 'get-hex' ? 8 : 3);
     let nextIndex = 0;
     let completed = 0;
-    const uploadState: { fatal: { error: string; proxy403: boolean } | null } = { fatal: null };
+    const uploadState: { fatal: { error: string; proxy403: boolean; status: number } | null } = {
+      fatal: null,
+    };
 
     const worker = async () => {
       while (!uploadState.fatal) {
@@ -540,7 +546,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           `ส่งไฟล์ส่วนที่ ${chunkIndex + 1}/${totalChunks}`
         );
         if (!res.ok) {
-          uploadState.fatal = { error: res.error, proxy403: res.proxy403 };
+          uploadState.fatal = { error: res.error, proxy403: res.proxy403, status: res.status };
           return;
         }
         completed += 1;
@@ -554,9 +560,220 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     await Promise.all(workers);
 
     if (uploadState.fatal) {
-      return { ok: false, error: uploadState.fatal.error, proxy403: uploadState.fatal.proxy403 };
+      return {
+        ok: false,
+        error: uploadState.fatal.error,
+        proxy403: uploadState.fatal.proxy403,
+        status: uploadState.fatal.status,
+      };
     }
     return { ok: true };
+  };
+
+  const uploadViaDriveDirect = async (
+    baseSessionPayload: Record<string, unknown>,
+    video: File,
+    thumb: File | null,
+    extraMeta: { members: string }
+  ): Promise<
+    | { ok: true; work: PublicWork; message: string }
+    | { ok: false; fallback: boolean; error: string; serverless?: boolean }
+  > => {
+    let driveSessionRes: Response;
+    try {
+      driveSessionRes = await fetch('/api/works/drive-session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...baseSessionPayload,
+          origin: typeof window !== 'undefined' ? window.location.origin : '',
+        }),
+      });
+    } catch {
+      return { ok: false, fallback: true, error: '' };
+    }
+
+    const parsedSession = await parseResponseSafe(driveSessionRes, 'เตรียมช่องทาง Google Drive');
+    if (!driveSessionRes.ok) {
+      return {
+        ok: false,
+        fallback: !parsedSession.isJson && driveSessionRes.status === 403,
+        error: String(parsedSession.data.error || 'ไม่สามารถตรวจสอบข้อมูลผลงานได้'),
+      };
+    }
+
+    const serverless = Boolean(parsedSession.data.serverless);
+    const uploadUrl = String(parsedSession.data.uploadUrl || '');
+    if (!parsedSession.data.enabled || !uploadUrl) {
+      return { ok: false, fallback: true, error: '', serverless };
+    }
+
+    const driveChunkSize = 4 * 1024 * 1024; // 4 MB (multiple of 256 KB required by Google Drive)
+    let offset = 0;
+    let driveFileId = '';
+    const totalMBText = (video.size / 1024 / 1024).toFixed(1);
+
+    try {
+      while (offset < video.size) {
+        const endOffset = Math.min(video.size, offset + driveChunkSize);
+        const slice = video.slice(offset, endOffset);
+        setUploadStageText(
+          `กำลังอัปโหลดตรงเข้า Google Drive (${totalMBText} MB) — ${Math.round(
+            (offset / video.size) * 100
+          )}%`
+        );
+
+        const putRes = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'video/mp4',
+            'Content-Range': `bytes ${offset}-${endOffset - 1}/${video.size}`,
+          },
+          body: slice,
+        });
+
+        if (putRes.status === 308) {
+          offset = endOffset;
+          setUploadProgress(Math.min(90, Math.round((offset / video.size) * 90)));
+          continue;
+        }
+
+        if (putRes.ok) {
+          const driveData = (await putRes.json().catch(() => ({}))) as { id?: string };
+          if (!driveData.id) {
+            return { ok: false, fallback: true, error: 'ไม่พบ File ID จาก Google Drive', serverless };
+          }
+          driveFileId = driveData.id;
+          setUploadProgress(92);
+          break;
+        }
+
+        return {
+          ok: false,
+          fallback: true,
+          error: `อัปโหลดเข้า Google Drive ไม่สำเร็จ (HTTP ${putRes.status})`,
+          serverless,
+        };
+      }
+    } catch {
+      return { ok: false, fallback: true, error: '', serverless };
+    }
+
+    if (!driveFileId) {
+      return { ok: false, fallback: true, error: '', serverless };
+    }
+
+    setUploadStageText('กำลังบันทึกข้อมูลผลงานเข้า Google Sheets...');
+    let inlineThumbBase64 = '';
+    let inlineThumbMime = '';
+    if (thumb) {
+      const compressed = await compressThumbToBlob(thumb);
+      inlineThumbBase64 = await blobToBase64Url(compressed.blob);
+      inlineThumbMime = compressed.mime;
+    }
+
+    const saveRes = await sendPayload('/api/works/save', 'post-json', {
+      ...baseSessionPayload,
+      members: extraMeta.members,
+      uploadedDriveFileId: driveFileId,
+      thumbBase64: inlineThumbBase64,
+      thumbMime: inlineThumbMime,
+      thumbEncoding: 'base64url',
+    });
+    const saveParsed = await parseResponseSafe(saveRes, 'บันทึกผลงาน');
+    if (saveRes.ok) {
+      return {
+        ok: true,
+        work: saveParsed.data.work as PublicWork,
+        message: String(saveParsed.data.message || 'ส่งผลงานสำเร็จ!'),
+      };
+    }
+
+    return {
+      ok: false,
+      fallback: false,
+      error: String(saveParsed.data.error || 'ไม่สามารถบันทึกผลงานได้'),
+      serverless,
+    };
+  };
+
+  const uploadSingleRequestDirect = async (
+    baseSessionPayload: Record<string, unknown>,
+    video: File,
+    thumb: File | null,
+    extraMeta: { members: string }
+  ): Promise<
+    | { ok: true; work: PublicWork; message: string }
+    | { ok: false; fallback: boolean; error: string }
+  > => {
+    setUploadStageText(`กำลังส่งผลงาน (${(video.size / 1024 / 1024).toFixed(1)} MB)...`);
+    setUploadProgress(35);
+    const compressedThumb = thumb ? await compressThumbToBlob(thumb) : null;
+
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ ...baseSessionPayload, members: extraMeta.members })) {
+      if (v !== undefined && v !== null) fd.append(k, String(v));
+    }
+    fd.append('video', video, video.name);
+    if (compressedThumb) {
+      fd.append('thumbnail', compressedThumb.blob, compressedThumb.fileName);
+    }
+
+    try {
+      const res = await fetch('/api/works/save', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+      });
+      const parsed = await parseResponseSafe(res, 'ส่งผลงาน');
+      if (res.ok) {
+        return {
+          ok: true,
+          work: parsed.data.work as PublicWork,
+          message: String(parsed.data.message || 'ส่งผลงานสำเร็จ!'),
+        };
+      }
+      if (parsed.isJson || res.status !== 403) {
+        return {
+          ok: false,
+          fallback: false,
+          error: String(parsed.data.error || 'ไม่สามารถส่งผลงานได้'),
+        };
+      }
+    } catch {
+      // fall through to JSON inline
+    }
+
+    // Fallback to single JSON payload if multipart was 403 blocked
+    setUploadProgress(55);
+    const videoBase64 = await blobToBase64Url(video);
+    const thumbBase64 = compressedThumb ? await blobToBase64Url(compressedThumb.blob) : '';
+    const jsonRes = await sendPayload('/api/works/save', 'post-json', {
+      ...baseSessionPayload,
+      members: extraMeta.members,
+      videoBase64,
+      videoEncoding: 'base64url',
+      thumbBase64,
+      thumbMime: compressedThumb?.mime || '',
+      thumbEncoding: 'base64url',
+    });
+    const jsonParsed = await parseResponseSafe(jsonRes, 'ส่งผลงาน');
+    if (jsonRes.ok) {
+      return {
+        ok: true,
+        work: jsonParsed.data.work as PublicWork,
+        message: String(jsonParsed.data.message || 'ส่งผลงานสำเร็จ!'),
+      };
+    }
+    if (jsonParsed.isJson || jsonRes.status !== 403) {
+      return {
+        ok: false,
+        fallback: false,
+        error: String(jsonParsed.data.error || 'ไม่สามารถส่งผลงานได้'),
+      };
+    }
+    return { ok: false, fallback: true, error: String(jsonParsed.data.error || '') };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -600,6 +817,69 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         fileSize: videoFile.size,
       };
 
+      let knownServerless = false;
+
+      // Strategy 1: Direct Resumable Upload to Google Drive (works up to 500 MB even on Vercel serverless)
+      if (videoFile.size > 2.5 * 1024 * 1024) {
+        const driveResult = await uploadViaDriveDirect(baseSessionPayload, videoFile, thumbFile, {
+          members: members.trim(),
+        });
+        if (driveResult.ok) {
+          setUploadProgress(100);
+          setSubmittedWork(driveResult.work);
+          onSuccessToast(driveResult.message);
+          onSubmitted();
+          setStudentName('');
+          setStudentId('');
+          setWorkTitle('');
+          setDescription('');
+          setMembers('');
+          setVideoFile(null);
+          setThumbFile(null);
+          setThumbPreview('');
+          setUploading(false);
+          return;
+        }
+        if (driveResult.serverless) {
+          knownServerless = true;
+        }
+        if (!driveResult.fallback) {
+          setErrorMsg(driveResult.error);
+          onErrorToast(driveResult.error);
+          setUploading(false);
+          return;
+        }
+      }
+
+      // Strategy 2: Single-request atomic upload for videos <= 2.5 MB (avoids multi-container session loss)
+      if (videoFile.size <= 2.5 * 1024 * 1024) {
+        const singleResult = await uploadSingleRequestDirect(baseSessionPayload, videoFile, thumbFile, {
+          members: members.trim(),
+        });
+        if (singleResult.ok) {
+          setUploadProgress(100);
+          setSubmittedWork(singleResult.work);
+          onSuccessToast(singleResult.message);
+          onSubmitted();
+          setStudentName('');
+          setStudentId('');
+          setWorkTitle('');
+          setDescription('');
+          setMembers('');
+          setVideoFile(null);
+          setThumbFile(null);
+          setThumbPreview('');
+          setUploading(false);
+          return;
+        }
+        if (!singleResult.fallback) {
+          setErrorMsg(singleResult.error);
+          onErrorToast(singleResult.error);
+          setUploading(false);
+          return;
+        }
+      }
+
       const transports: UploadTransport[] = [
         'post-json',
         'post-form',
@@ -611,85 +891,113 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       let chosenTransport: UploadTransport = 'post-json';
       let uploadId = '';
       let chunkSize = 256 * 1024;
-      let lastFailure: { error: string; proxy403: boolean } | null = null;
+      let lastFailure: { error: string; proxy403: boolean; status?: number } | null = null;
       let triedWebSocket = false;
 
       for (const transport of transports) {
         chosenTransport = transport;
-        const initPayload =
-          transport === 'get-hex'
-            ? { ...baseSessionPayload, chunkSizeBytes: 2560 }
-            : transport === 'get'
-            ? { ...baseSessionPayload, chunkSizeBytes: 4096 }
-            : baseSessionPayload;
+        const maxAttemptsForTransport = 2;
+        for (let sessionAttempt = 1; sessionAttempt <= maxAttemptsForTransport; sessionAttempt++) {
+          const isGetTransport = transport === 'get-hex' || transport === 'get';
+          const requestedChunkBytes =
+            transport === 'get-hex'
+              ? 2560
+              : transport === 'get'
+              ? 4096
+              : knownServerless
+              ? 1536 * 1024
+              : 256 * 1024;
+          const initPayload = { ...baseSessionPayload, chunkSizeBytes: requestedChunkBytes };
 
-        const initRes = await sendPayload('/api/works/session', transport, initPayload, 's');
-        const initParsed = await parseResponseSafe(initRes, 'เริ่มต้นอัปโหลด');
-        if (!initRes.ok) {
-          const isProxy403 = !initParsed.isJson && initRes.status === 403;
-          lastFailure = {
-            error: String(initParsed.data.error || 'ไม่สามารถเริ่มต้นอัปโหลดได้'),
-            proxy403: isProxy403,
-          };
-          if (isProxy403) {
-            if (!triedWebSocket) {
-              triedWebSocket = true;
-              setUploadStageText('กำลังสลับไปอัปโหลดผ่าน WebSocket...');
-              const wsResult = await uploadViaWebSocket(baseSessionPayload, videoFile, thumbFile, {
-                members: members.trim(),
-              });
-              if (wsResult.ok) {
-                setUploadProgress(100);
-                setSubmittedWork(wsResult.work);
-                onSuccessToast(wsResult.message);
-                onSubmitted();
-                setStudentName('');
-                setStudentId('');
-                setWorkTitle('');
-                setDescription('');
-                setMembers('');
-                setVideoFile(null);
-                setThumbFile(null);
-                setThumbPreview('');
-                setUploading(false);
-                return;
+          const initRes = await sendPayload('/api/works/session', transport, initPayload, 's');
+          const initParsed = await parseResponseSafe(initRes, 'เริ่มต้นอัปโหลด');
+          if (!initRes.ok) {
+            const isProxy403 = !initParsed.isJson && initRes.status === 403;
+            lastFailure = {
+              error: String(initParsed.data.error || 'ไม่สามารถเริ่มต้นอัปโหลดได้'),
+              proxy403: isProxy403,
+              status: initRes.status,
+            };
+            if (isProxy403) {
+              if (!triedWebSocket) {
+                triedWebSocket = true;
+                setUploadStageText('กำลังสลับไปอัปโหลดผ่าน WebSocket...');
+                const wsResult = await uploadViaWebSocket(baseSessionPayload, videoFile, thumbFile, {
+                  members: members.trim(),
+                });
+                if (wsResult.ok) {
+                  setUploadProgress(100);
+                  setSubmittedWork(wsResult.work);
+                  onSuccessToast(wsResult.message);
+                  onSubmitted();
+                  setStudentName('');
+                  setStudentId('');
+                  setWorkTitle('');
+                  setDescription('');
+                  setMembers('');
+                  setVideoFile(null);
+                  setThumbFile(null);
+                  setThumbPreview('');
+                  setUploading(false);
+                  return;
+                }
+                if (!wsResult.fallback) {
+                  setErrorMsg(wsResult.error);
+                  onErrorToast(wsResult.error);
+                  setUploading(false);
+                  return;
+                }
               }
-              if (!wsResult.fallback) {
-                setErrorMsg(wsResult.error);
-                onErrorToast(wsResult.error);
-                setUploading(false);
-                return;
-              }
+              break;
             }
+            break;
+          }
+
+          const isServerless = Boolean(initParsed.data.serverless);
+          if (isServerless) {
+            knownServerless = true;
+          }
+          uploadId = String(initParsed.data.uploadId || '');
+          chunkSize =
+            Number(initParsed.data.chunkSizeBytes) ||
+            (transport === 'get-hex' ? 2560 : transport === 'get' ? 4096 : 256 * 1024);
+
+          const totalMBText = (videoFile.size / 1024 / 1024).toFixed(1);
+          const chunkResult = await uploadBlobChunks(
+            uploadId,
+            videoFile,
+            chunkSize,
+            transport,
+            (completed, total) => {
+              setUploadStageText(`กำลังอัปโหลดวิดีโอ (${totalMBText} MB) — ส่วนที่ ${completed}/${total}`);
+              setUploadProgress(Math.min(90, Math.round((completed / total) * 90)));
+            },
+            isServerless && !isGetTransport ? 1 : undefined
+          );
+
+          if (chunkResult.ok) {
+            lastFailure = null;
+            break;
+          }
+
+          lastFailure = {
+            error: chunkResult.error,
+            proxy403: chunkResult.proxy403,
+            status: chunkResult.status,
+          };
+
+          // Retry once sequentially if a serverless container switched mid-upload (404 session lost)
+          if (chunkResult.status === 404 && sessionAttempt < maxAttemptsForTransport) {
+            setUploadStageText('กำลังเชื่อมเซสชันอัปโหลดใหม่...');
             continue;
           }
           break;
         }
 
-        uploadId = String(initParsed.data.uploadId || '');
-        chunkSize =
-          Number(initParsed.data.chunkSizeBytes) ||
-          (transport === 'get-hex' ? 2560 : transport === 'get' ? 4096 : 256 * 1024);
-
-        const totalMBText = (videoFile.size / 1024 / 1024).toFixed(1);
-        const chunkResult = await uploadBlobChunks(
-          uploadId,
-          videoFile,
-          chunkSize,
-          transport,
-          (completed, total) => {
-            setUploadStageText(`กำลังอัปโหลดวิดีโอ (${totalMBText} MB) — ส่วนที่ ${completed}/${total}`);
-            setUploadProgress(Math.min(90, Math.round((completed / total) * 90)));
-          }
-        );
-
-        if (chunkResult.ok) {
-          lastFailure = null;
+        if (!lastFailure) {
           break;
         }
-
-        lastFailure = { error: chunkResult.error, proxy403: chunkResult.proxy403 };
-        if (!chunkResult.proxy403) {
+        if (!lastFailure.proxy403) {
           break;
         }
       }
@@ -718,6 +1026,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           const msg = apiJsonReachable
             ? `${lastFailure.error} — พร็อกซีเครือข่ายปฏิเสธคำขออัปโหลดไฟล์ทั้งหมด ลองเปิดหน้าเว็บในแท็บใหม่หรือเปลี่ยนเครือข่าย`
             : `เบราว์เซอร์ยังไม่ผ่านการยืนยันสิทธิ์กับหน้าพรีวิว (${probeDetail || 'Cookie blocked'}) กรุณากด "เปิดหน้าเว็บในแท็บใหม่" หรือกดอนุญาตคุกกี้ของเว็บไซต์นี้`;
+          setErrorMsg(msg);
+          onErrorToast(msg);
+        } else if (lastFailure.status === 404 && knownServerless) {
+          const msg =
+            'เซิร์ฟเวอร์ Vercel แยกการประมวลผลระหว่างชิ้นส่วนไฟล์ขนาดใหญ่ — กรุณาเชื่อมต่อ Google Apps Script Web App URL ในหน้าผู้ดูแลระบบเพื่ออัปโหลดตรงเข้า Google Drive (รองรับสูงสุด 500 MB) หรือใช้ไฟล์ขนาดไม่เกิน 2.5 MB';
           setErrorMsg(msg);
           onErrorToast(msg);
         } else {

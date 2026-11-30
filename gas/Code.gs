@@ -1115,6 +1115,9 @@ function doPost(e) {
       if (fileSize > 0) {
         reqHeaders['X-Upload-Content-Length'] = String(fileSize);
       }
+      if (payload.origin) {
+        reqHeaders.Origin = String(payload.origin);
+      }
 
       const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
         method: 'post',
