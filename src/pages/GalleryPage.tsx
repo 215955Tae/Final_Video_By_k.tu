@@ -42,8 +42,14 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         page: String(page),
         limit: '9',
       });
-      const res = await fetch(`/api/works?${params.toString()}`);
-      const data = await res.json();
+      const res = await fetch(`/api/works?${params.toString()}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const text = await res.text();
+      if (!text.trim().startsWith('{')) return;
+      const data = JSON.parse(text);
       setItems(data.items || []);
       setTotal(data.total || 0);
       setTotalPages(data.totalPages || 1);
@@ -51,6 +57,8 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
         setRoomsList(data.settings.availableRooms || []);
         setYearsList(data.settings.availableYears || []);
       }
+    } catch {
+      // ignore transient network error
     } finally {
       setLoading(false);
     }

@@ -362,6 +362,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           message: msg,
           spreadsheetUrl: data.spreadsheetUrl,
         });
+        if (data.spreadsheetId) {
+          setSettingsForm((prev) => (prev ? { ...prev, spreadsheetId: String(data.spreadsheetId) } : prev));
+        }
         onSuccessToast('เชื่อมต่อ Google Sheets และ Google Drive สำเร็จ!');
         loadOverview();
       }
@@ -891,17 +894,32 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs text-slate-400 mb-1.5">
-                    Google Spreadsheet ID (จาก URL ของไฟล์ Sheet)
+                    Google Spreadsheet ID (จาก URL ของไฟล์ Sheet หรือเว้นว่างเพื่อสร้างใหม่อัตโนมัติ)
                   </label>
                   <input
                     type="text"
-                    placeholder="เช่น 1AbCdeFgHiJkLmNoPqRsTuVwXyZ..."
+                    placeholder="เว้นว่างได้ หรือใส่ ID จาก docs.google.com/spreadsheets/d/..."
                     value={settingsForm.spreadsheetId}
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, spreadsheetId: e.target.value })
                     }
                     className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm font-mono-tabular"
                   />
+                  {settingsForm.spreadsheetId.trim() !== '' &&
+                    settingsForm.spreadsheetId.trim() === settingsForm.driveFolderId.trim() && (
+                      <div className="mt-1.5 text-[11px] text-amber-300 flex items-center justify-between gap-2">
+                        <span>
+                          ช่องนี้กำลังใส่ ID เดียวกับโฟลเดอร์ Drive อยู่ (ระบบจะค้นหา/สร้างไฟล์ Sheet ใหม่อัตโนมัติในโฟลเดอร์ Activities แทน)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsForm({ ...settingsForm, spreadsheetId: '' })}
+                          className="shrink-0 underline text-amber-200 hover:text-white"
+                        >
+                          ล้างช่องนี้
+                        </button>
+                      </div>
+                    )}
                 </div>
                 <div className="md:col-span-2 bg-[#070B16] border border-blue-500/25 rounded-xl p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -946,6 +964,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       <Upload className={`w-3.5 h-3.5 ${gasSyncing ? 'animate-pulse' : ''}`} />
                       <span>{gasSyncing ? 'กำลังซิงค์ข้อมูล...' : 'ซิงค์ผลงานทั้งหมดเข้า Sheet & Drive ตอนนี้'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGasFile('Code.gs');
+                        setTab('gas');
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-1.5"
+                    >
+                      <Code2 className="w-3.5 h-3.5 text-blue-400" />
+                      <span>เปิดดู Code.gs ล่าสุด</span>
+                    </button>
                   </div>
 
                   {gasTestResult && (
@@ -986,9 +1016,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   )}
 
                   <ol className="text-[11px] text-slate-400 space-y-1 list-decimal list-inside pt-1 border-t border-white/10">
-                    <li>เปิด Google Sheets ของคุณ &gt; <strong>Extensions &gt; Apps Script</strong> แล้วคัดลอกไฟล์ในแท็บ <strong>โค้ด Google Apps Script</strong> (โดยเฉพาะ <code className="text-slate-200">Code.gs</code> ล่าสุดที่มี <code className="text-slate-200">doPost</code>) ไปวาง</li>
+                    <li>คัดลอกไฟล์ <code className="text-slate-200">Code.gs</code> เวอร์ชันล่าสุด (ที่มีฟังก์ชัน <code className="text-slate-200">doPost</code>) จากแท็บ <strong>โค้ด Google Apps Script</strong> ไปวางทับใน Apps Script แล้วกด Save</li>
                     <li>รันฟังก์ชัน <code className="text-slate-200">setupDatabaseAndDrive</code> 1 ครั้งเพื่ออนุญาตสิทธิ์ Google Sheets และ Google Drive</li>
-                    <li>กด <strong>Deploy &gt; New deployment &gt; Web app</strong> ตั้งค่า <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วนำ URL <code className="text-slate-200">.../exec</code> มาวางด้านบน</li>
+                    <li>กด <strong>Deploy &gt; Manage deployments &gt; รูปดินสอ (Edit) &gt; เลือก Version: New version</strong> (หรือ New deployment) ตั้ง <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วกด Deploy เพื่อรับ/อัปเดตลิงก์ <code className="text-slate-200">.../exec</code></li>
                   </ol>
                 </div>
                 <div>

@@ -85,32 +85,58 @@ function include(filename) {
 /**
  * เปิด Spreadsheet จาก ID หรือจาก Active Spreadsheet
  */
-function resolveSpreadsheetId_(overrideId) {
+function resolveSpreadsheetId_(overrideId, overrideDriveFolderId) {
+  const folderId = String(overrideDriveFolderId || CONFIG.ROOT_DRIVE_FOLDER_ID || '').trim();
+  const isIgnored = (val) =>
+    !val ||
+    val === 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS' ||
+    val === folderId ||
+    val === CONFIG.ROOT_DRIVE_FOLDER_ID;
+
   const cleanOverride = String(overrideId || '').trim();
-  if (cleanOverride && cleanOverride !== 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS') {
+  if (!isIgnored(cleanOverride)) {
     return cleanOverride;
   }
   const propId = String(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '').trim();
-  if (propId && propId !== 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS') {
+  if (!isIgnored(propId)) {
     return propId;
   }
   const configId = String(CONFIG.SPREADSHEET_ID || '').trim();
-  if (configId && configId !== 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS') {
+  if (!isIgnored(configId)) {
     return configId;
   }
   return '';
 }
 
-function getSpreadsheet_(overrideId) {
-  const targetId = resolveSpreadsheetId_(overrideId);
+function getSpreadsheet_(overrideId, overrideDriveFolderId) {
+  const targetId = resolveSpreadsheetId_(overrideId, overrideDriveFolderId);
   if (targetId) {
-    return SpreadsheetApp.openById(targetId);
+    try {
+      return SpreadsheetApp.openById(targetId);
+    } catch (e) {
+      // ถ้าเปิดไม่ได้ (เช่น ใส่ Folder ID ผิดช่อง) ให้ลองหา/สร้างอัตโนมัติแทน
+    }
   }
   const active = SpreadsheetApp.getActiveSpreadsheet();
-  if (!active) {
-    throw new Error('ไม่พบ Google Spreadsheet กรุณากำหนด SPREADSHEET_ID ใน Script Properties หรือส่ง spreadsheetId มาจากหน้าผู้ดูแลระบบ หรือผูกสคริปต์กับไฟล์ Google Sheets');
+  if (active) {
+    return active;
   }
-  return active;
+
+  // กรณี Standalone Script ที่ยังไม่ได้ระบุ Spreadsheet ID: ค้นหาหรือสร้างไฟล์ใหม่ในโฟลเดอร์ Activities อัตโนมัติ
+  const folderId = String(overrideDriveFolderId || CONFIG.ROOT_DRIVE_FOLDER_ID || '').trim();
+  const rootFolder = DriveApp.getFolderById(folderId);
+  const existingSheets = rootFolder.getFilesByType(MimeType.GOOGLE_SHEETS);
+  if (existingSheets.hasNext()) {
+    const foundFile = existingSheets.next();
+    PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', foundFile.getId());
+    return SpreadsheetApp.openById(foundFile.getId());
+  }
+
+  const created = SpreadsheetApp.create('Student Video Showcase - Database');
+  const createdFile = DriveApp.getFileById(created.getId());
+  createdFile.moveTo(rootFolder);
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', created.getId());
+  return created;
 }
 
 function ensureSheetsInitialized_(ss, overrideDriveFolderId) {
@@ -1060,8 +1086,8 @@ function doPost(e) {
     const action = String(payload.action || '').trim();
 
     if (action === 'ping') {
-      const ss = getSpreadsheet_(payload.spreadsheetId);
       const driveId = String(payload.driveFolderId || CONFIG.ROOT_DRIVE_FOLDER_ID).trim();
+      const ss = getSpreadsheet_(payload.spreadsheetId, driveId);
       ensureSheetsInitialized_(ss, driveId);
       const rootFolder = DriveApp.getFolderById(driveId);
       return jsonResponse_({
@@ -1143,8 +1169,8 @@ function syncWorkFromBridge_(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const ss = getSpreadsheet_(payload.spreadsheetId);
     const driveId = String(payload.driveFolderId || CONFIG.ROOT_DRIVE_FOLDER_ID).trim();
+    const ss = getSpreadsheet_(payload.spreadsheetId, driveId);
     ensureSheetsInitialized_(ss, driveId);
 
     const w = payload.work || {};
@@ -1251,7 +1277,7 @@ function syncVoteFromBridge_(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    const ss = getSpreadsheet_(payload.spreadsheetId);
+    const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
     ensureSheetsInitialized_(ss, payload.driveFolderId);
     const v = payload.vote || {};
     const voteId = String(v.voteId || '').trim();
@@ -1295,7 +1321,7 @@ function syncVoteFromBridge_(payload) {
 }
 
 function updateWorkStatusFromBridge_(payload) {
-  const ss = getSpreadsheet_(payload.spreadsheetId);
+  const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
   ensureSheetsInitialized_(ss, payload.driveFolderId);
   const workId = String(payload.workId || '').trim();
   const status = String(payload.status || '').trim();
@@ -1312,7 +1338,7 @@ function updateWorkStatusFromBridge_(payload) {
 }
 
 function deleteWorkFromBridge_(payload) {
-  const ss = getSpreadsheet_(payload.spreadsheetId);
+  const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
   ensureSheetsInitialized_(ss, payload.driveFolderId);
   const workId = String(payload.workId || '').trim();
   const sheet = ss.getSheetByName(CONFIG.SHEETS.WORKS);

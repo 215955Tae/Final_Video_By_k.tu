@@ -28,10 +28,20 @@ export const HallOfFamePage: React.FC<HallOfFamePageProps> = ({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch(`/api/hall-of-fame?year=${encodeURIComponent(selectedYear)}`)
-      .then((res) => res.json())
-      .then((json: HallOfFameResponse) => {
-        if (active) setData(json);
+    fetch(`/api/hall-of-fame?year=${encodeURIComponent(selectedYear)}`, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const text = await res.text();
+        return text.trim().startsWith('{') ? (JSON.parse(text) as HallOfFameResponse) : null;
+      })
+      .then((json) => {
+        if (active && json) setData(json);
+      })
+      .catch(() => {
+        // ignore transient network error
       })
       .finally(() => {
         if (active) setLoading(false);

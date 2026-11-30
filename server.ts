@@ -417,6 +417,40 @@ function isValidGasUrl(url: string): boolean {
   return /^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec(?:\?.*)?$/.test(clean);
 }
 
+function normalizeSpreadsheetIdForGas(spreadsheetId?: string, driveFolderId?: string): string {
+  const clean = String(spreadsheetId || '').trim();
+  const folder = String(driveFolderId || '').trim();
+  if (!clean || clean === 'GOOGLE_SHEETS_ID_CONNECTED_VIA_GAS' || (folder && clean === folder)) {
+    return '';
+  }
+  return clean;
+}
+
+function describeGasHtmlResponse(finalUrl: string, html: string): string {
+  const lower = html.toLowerCase();
+  if (
+    finalUrl.includes('accounts.google.com') ||
+    lower.includes('servicelogin') ||
+    lower.includes('sign in - google accounts')
+  ) {
+    return 'Google Apps Script ติดหน้าล็อกอิน Google — กรุณาตั้งค่า Deploy > Manage deployments > แก้ไข "Who has access" เป็น "Anyone" (ทุกคน) แล้วกด Deploy';
+  }
+  if (lower.includes('doPost'.toLowerCase()) && (lower.includes('not found') || lower.includes('ไม่พบ'))) {
+    return 'Google Apps Script ยังใช้โค้ดเวอร์ชันเก่าที่ไม่มีฟังก์ชัน doPost — กรุณาคัดลอก Code.gs ล่าสุดไปวางทับ แล้วกด Deploy > Manage deployments > รูปดินสอ > เลือก Version: "New version" > Deploy';
+  }
+  const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const title = titleMatch ? titleMatch[1].trim() : '';
+  const plain = html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  const detail = [title, plain].filter(Boolean).join(' — ');
+  return `Google Apps Script ตอบกลับเป็นหน้า HTML (${detail || 'โปรดตรวจสอบการ Deploy เป็น Web app แบบ Anyone และใช้ Code.gs เวอร์ชันล่าสุด'})`;
+}
+
 async function callGasBridge(
   gasWebAppUrl: string,
   payload: Record<string, unknown>
@@ -432,9 +466,7 @@ async function callGasBridge(
   });
   const text = await res.text();
   if (!text || text.trim().startsWith('<')) {
-    throw new Error(
-      'Google Apps Script ตอบกลับเป็นหน้า HTML (กรุณาตรวจสอบว่าได้ Deploy เป็น Web App แบบ Execute as: Me และ Who has access: Anyone พร้อมอัปเดต Code.gs เวอร์ชันล่าสุดแล้ว)'
-    );
+    throw new Error(describeGasHtmlResponse(res.url || '', text || ''));
   }
   let json: Record<string, unknown>;
   try {
@@ -525,10 +557,12 @@ async function recordGasSyncResult(errorMsg: string) {
 async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
   if (!settings.gasWebAppUrl || !isValidGasUrl(settings.gasWebAppUrl)) return;
 
+  const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(settings.spreadsheetId, settings.driveFolderId);
+
   try {
     const payload: Record<string, unknown> = {
       action: 'syncWork',
-      spreadsheetId: settings.spreadsheetId,
+      spreadsheetId: cleanSpreadsheetId,
       driveFolderId: settings.driveFolderId,
       work,
     };
@@ -541,7 +575,7 @@ async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
       } else if (videoSize > 18 * 1024 * 1024) {
         const initResp = await callGasBridge(settings.gasWebAppUrl, {
           action: 'initDriveUpload',
-          spreadsheetId: settings.spreadsheetId,
+          spreadsheetId: cleanSpreadsheetId,
           driveFolderId: settings.driveFolderId,
           academicYear: work.academicYear,
           room: work.room,
@@ -576,11 +610,12 @@ async function syncSingleWorkToGas(work: WorkRecord, settings: SystemSettings) {
 
 async function syncVoteToGas(vote: VoteRecord, voteCount: number, settings: SystemSettings) {
   if (!settings.gasWebAppUrl || !isValidGasUrl(settings.gasWebAppUrl)) return;
+  const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(settings.spreadsheetId, settings.driveFolderId);
 
   try {
     await callGasBridge(settings.gasWebAppUrl, {
       action: 'syncVote',
-      spreadsheetId: settings.spreadsheetId,
+      spreadsheetId: cleanSpreadsheetId,
       driveFolderId: settings.driveFolderId,
       vote,
       voteCount,
@@ -1859,8 +1894,11 @@ async function startServer() {
   app.post('/api/admin/gas/test', requireAdmin, async (req, res) => {
     const db = readDb();
     const gasUrl = String(req.body?.gasWebAppUrl ?? db.settings.gasWebAppUrl ?? '').trim();
-    const spreadsheetId = String(req.body?.spreadsheetId ?? db.settings.spreadsheetId ?? '').trim();
     const driveFolderId = String(req.body?.driveFolderId ?? db.settings.driveFolderId ?? '').trim();
+    const spreadsheetId = normalizeSpreadsheetIdForGas(
+      String(req.body?.spreadsheetId ?? db.settings.spreadsheetId ?? ''),
+      driveFolderId
+    );
 
     if (!gasUrl || !isValidGasUrl(gasUrl)) {
       res.status(400).json({

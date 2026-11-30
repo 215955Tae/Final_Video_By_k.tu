@@ -39,25 +39,65 @@ export default function App() {
   }, []);
 
   const [proxyAuthBlocked, setProxyAuthBlocked] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
-    try {
-      const res = await fetch('/api/dashboard', { credentials: 'same-origin' });
-      const text = await res.text();
-      if (!res.ok) {
-        if (res.status === 403) {
-          setProxyAuthBlocked(true);
+    setLoadingDashboard(true);
+    setDashboardError(null);
+
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const res = await fetch('/api/dashboard', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        const text = await res.text();
+
+        if (!res.ok) {
+          if (res.status === 403) {
+            setProxyAuthBlocked(true);
+            setDashboardError('เบราว์เซอร์บล็อกคุกกี้ในหน้าพรีวิว (HTTP 403) กรุณาเปิดหน้าเว็บในแท็บใหม่');
+            setLoadingDashboard(false);
+            return;
+          }
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          setDashboardError(`ไม่สามารถโหลดข้อมูลจากเซิร์ฟเวอร์ได้ (HTTP ${res.status})`);
+          setLoadingDashboard(false);
+          return;
         }
+
+        if (!contentType.includes('application/json') && !text.trim().startsWith('{')) {
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1200));
+            continue;
+          }
+          setProxyAuthBlocked(true);
+          setDashboardError('พร็อกซีตอบกลับเป็นหน้าเว็บแทนข้อมูลระบบ กรุณาเปิดหน้าเว็บในแท็บใหม่หรือรีเฟรช');
+          setLoadingDashboard(false);
+          return;
+        }
+
+        const data: DashboardResponse = JSON.parse(text);
+        setProxyAuthBlocked(false);
+        setDashboardError(null);
+        setDashboard(data);
+        setLoadingDashboard(false);
         return;
+      } catch {
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        setDashboardError('การเชื่อมต่อเซิร์ฟเวอร์ขัดข้อง กรุณากดลองใหม่อีกครั้ง');
       }
-      const data: DashboardResponse = JSON.parse(text);
-      setProxyAuthBlocked(false);
-      setDashboard(data);
-    } catch {
-      // ignore transient network parse error
-    } finally {
-      setLoadingDashboard(false);
     }
+    setLoadingDashboard(false);
   }, []);
 
   useEffect(() => {
@@ -105,6 +145,8 @@ export default function App() {
           <HomePage
             data={dashboard}
             loading={loadingDashboard}
+            error={dashboardError}
+            onRetry={loadDashboard}
             onNavigate={handleNavigate}
             onWatch={setWatchingWork}
             onVote={setVotingWork}

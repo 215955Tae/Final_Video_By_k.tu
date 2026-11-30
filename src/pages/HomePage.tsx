@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Play, ThumbsUp, Trophy } from 'lucide-react';
+import { AlertCircle, ArrowRight, ExternalLink, Play, RefreshCw, ThumbsUp, Trophy } from 'lucide-react';
 import { DashboardResponse, PublicWork } from '../types';
 import { WorkCard } from '../components/WorkCard';
 import { PageKey } from '../components/Navbar';
@@ -7,6 +7,8 @@ import { PageKey } from '../components/Navbar';
 interface HomePageProps {
   data: DashboardResponse | null;
   loading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onNavigate: (page: PageKey) => void;
   onWatch: (work: PublicWork) => void;
   onVote: (work: PublicWork) => void;
@@ -15,11 +17,13 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({
   data,
   loading,
+  error,
+  onRetry,
   onNavigate,
   onWatch,
   onVote,
 }) => {
-  if (loading || !data) {
+  if (loading && !data) {
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12 space-y-12 animate-pulse">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -30,6 +34,45 @@ export const HomePage: React.FC<HomePageProps> = ({
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-24 bg-[#0D1426] rounded-2xl" />
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 md:px-8 py-16">
+        <div className="bg-[#0D1426] border border-white/15 rounded-2xl p-8 text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-display text-xl font-bold text-white">ไม่สามารถโหลดข้อมูลหน้าแรกได้</h2>
+            <p className="text-sm text-slate-300">
+              {error || 'เซิร์ฟเวอร์กำลังเริ่มต้นใหม่หรือถูกบล็อกโดยพร็อกซีชั่วคราว กรุณาลองโหลดใหม่อีกครั้ง'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 flex items-center gap-2"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>โหลดข้อมูลใหม่อีกครั้ง</span>
+              </button>
+            )}
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-2"
+            >
+              <span>เปิดหน้าเว็บในแท็บใหม่</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          </div>
         </div>
       </div>
     );
