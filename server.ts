@@ -1,4 +1,5 @@
-import express, { NextFunction, Request, Response } from 'express';
+import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -737,7 +738,6 @@ const GAS_FILE_MANIFEST: Array<{ filename: string; description: string }> = [
 async function startServer() {
   ensureDir(DATA_DIR);
   ensureDir(UPLOADS_DIR);
-  await generateStarterVideosIfNeeded();
 
   const app = express();
   app.use(express.json({ limit: '4mb' }));
@@ -2095,6 +2095,7 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Student Video Showcase server running at http://localhost:${PORT}`);
+    void generateStarterVideosIfNeeded();
   });
 }
 
