@@ -696,6 +696,12 @@ export function createShowcaseApp() {
   ensureDir(UPLOADS_DIR);
 
   const app = express();
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
   app.use(express.json({ limit: '4mb' }));
   app.use(express.text({ type: 'text/plain', limit: '4mb' }));
   app.use(express.urlencoded({ extended: true, limit: '4mb' }));
@@ -1723,6 +1729,47 @@ export function createShowcaseApp() {
           workId,
         });
       }, 'GAS delete sync error');
+    }
+
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/admin/works', requireAdmin, async (_req, res) => {
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const deletedWorkIds = db.works.map((w) => w.workId);
+      const clearedWorks = db.works.length;
+      const clearedVotes = db.votes.length;
+      db.works = [];
+      db.votes = [];
+      writeDb(db);
+      return {
+        status: 200,
+        deletedWorkIds,
+        snapshotSettings: { ...db.settings },
+        body: { clearedWorks, clearedVotes },
+      };
+    });
+
+    if (
+      result.status === 200 &&
+      result.snapshotSettings?.gasWebAppUrl &&
+      result.deletedWorkIds.length > 0
+    ) {
+      const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+        result.snapshotSettings.spreadsheetId,
+        result.snapshotSettings.driveFolderId
+      );
+      await runBackgroundOrAwait(async () => {
+        for (const workId of result.deletedWorkIds) {
+          await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+            action: 'deleteWork',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: result.snapshotSettings!.driveFolderId,
+            workId,
+          });
+        }
+      }, 'GAS clear all works sync error');
     }
 
     res.status(result.status).json(result.body);

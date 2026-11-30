@@ -74,6 +74,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Edit Work Modal
   const [editingWork, setEditingWork] = useState<AdminWork | null>(null);
+  const [confirmClearAllWorks, setConfirmClearAllWorks] = useState(false);
+  const [clearingAllWorks, setClearingAllWorks] = useState(false);
 
   // Student Form
   const [newSid, setNewSid] = useState('');
@@ -198,6 +200,30 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       onSuccessToast(`ลบผลงาน ${workId} แล้ว`);
       loadOverview();
       onDataChanged();
+    }
+  };
+
+  const handleClearAllWorks = async () => {
+    if (!token) return;
+    setClearingAllWorks(true);
+    try {
+      const res = await fetch('/api/admin/works', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setConfirmClearAllWorks(false);
+        onSuccessToast(
+          `เคลียร์ผลงานทั้งหมด (${data.clearedWorks ?? 0} รายการ) และคะแนนโหวตทั้งหมดเรียบร้อยแล้ว`
+        );
+        loadOverview();
+        onDataChanged();
+      } else {
+        onErrorToast('ไม่สามารถเคลียร์ผลงานทั้งหมดได้');
+      }
+    } finally {
+      setClearingAllWorks(false);
     }
   };
 
@@ -558,21 +584,56 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5 md:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <h2 className="text-lg font-bold text-white">รายการผลงานทั้งหมด</h2>
-                <div className="flex flex-wrap gap-1.5">
-                  {(['ALL', 'Pending', 'Approved', 'Rejected'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatusFilter(st)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                        statusFilter === st
-                          ? 'bg-white/15 text-white'
-                          : 'bg-white/[0.03] text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {st === 'ALL' ? 'ทั้งหมด' : st === 'Pending' ? 'รออนุมัติ' : st === 'Approved' ? 'อนุมัติแล้ว' : 'ปฏิเสธ'}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  {(overview?.works.length || 0) > 0 && (
+                    <div className="flex items-center gap-1.5 mr-2">
+                      {!confirmClearAllWorks ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearAllWorks(true)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 flex items-center gap-1.5 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ล้างผลงานทั้งหมด</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={clearingAllWorks}
+                            onClick={handleClearAllWorks}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-60 transition-colors"
+                          >
+                            {clearingAllWorks ? 'กำลังล้าง...' : 'ยืนยันลบผลงานทั้งหมด'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={clearingAllWorks}
+                            onClick={() => setConfirmClearAllWorks(false)}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition-colors"
+                          >
+                            ยกเลิก
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['ALL', 'Pending', 'Approved', 'Rejected'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setStatusFilter(st)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                          statusFilter === st
+                            ? 'bg-white/15 text-white'
+                            : 'bg-white/[0.03] text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {st === 'ALL' ? 'ทั้งหมด' : st === 'Pending' ? 'รออนุมัติ' : st === 'Approved' ? 'อนุมัติแล้ว' : 'ปฏิเสธ'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 

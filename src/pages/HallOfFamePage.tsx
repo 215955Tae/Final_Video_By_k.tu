@@ -30,6 +30,7 @@ export const HallOfFamePage: React.FC<HallOfFamePageProps> = ({
     setLoading(true);
     fetch(`/api/hall-of-fame?year=${encodeURIComponent(selectedYear)}`, {
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     })
       .then(async (res) => {

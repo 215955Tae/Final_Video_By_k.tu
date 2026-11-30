@@ -44,6 +44,7 @@ export const GalleryPage: React.FC<GalleryPageProps> = ({
       });
       const res = await fetch(`/api/works?${params.toString()}`, {
         credentials: 'same-origin',
+        cache: 'no-store',
         headers: { Accept: 'application/json' },
       });
       if (!res.ok) return;
