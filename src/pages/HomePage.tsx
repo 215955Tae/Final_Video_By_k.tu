@@ -63,6 +63,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span>โหลดข้อมูลใหม่อีกครั้ง</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>รีเฟรชหน้าเว็บทั้งหมด</span>
+            </button>
             <a
               href={typeof window !== 'undefined' ? window.location.href : '/'}
               target="_blank"

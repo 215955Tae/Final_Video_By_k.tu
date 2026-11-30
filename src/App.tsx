@@ -67,7 +67,17 @@ export default function App() {
             await new Promise((r) => setTimeout(r, 1200));
             continue;
           }
-          setDashboardError(`ไม่สามารถโหลดข้อมูลจากเซิร์ฟเวอร์ได้ (HTTP ${res.status})`);
+          if (res.status === 404) {
+            const host = typeof window !== 'undefined' ? window.location.hostname : '';
+            const isSharedPre = host.startsWith('ais-pre-');
+            setDashboardError(
+              isSharedPre
+                ? 'ลิงก์ Shared App (ais-pre) นี้ยังไม่ได้เผยแพร่เวอร์ชันล่าสุดหรือเซสชันหมดอายุ (HTTP 404) กรุณาเปิดใช้งานจากหน้า Preview หลักใน AI Studio หรือกดแชร์แอปใหม่อีกครั้ง'
+                : `ไม่พบเส้นทาง API บนเซิร์ฟเวอร์ (${host || 'localhost'} · HTTP 404) กรุณากดรีเฟรชหน้าเว็บใหม่ทั้งหมด`
+            );
+          } else {
+            setDashboardError(`ไม่สามารถโหลดข้อมูลจากเซิร์ฟเวอร์ได้ (HTTP ${res.status})`);
+          }
           setLoadingDashboard(false);
           return;
         }
