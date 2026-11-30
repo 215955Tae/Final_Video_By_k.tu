@@ -236,11 +236,17 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {latestWorks.map((work) => (
-            <WorkCard key={work.workId} work={work} onWatch={onWatch} onVote={onVote} compact />
-          ))}
-        </div>
+        {latestWorks.length === 0 ? (
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-10 text-center text-sm text-slate-400">
+            ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {latestWorks.map((work) => (
+              <WorkCard key={work.workId} work={work} onWatch={onWatch} onVote={onVote} compact />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Current Year Top 10 */}

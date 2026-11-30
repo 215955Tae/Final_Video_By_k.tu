@@ -3,7 +3,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
-      "includeFiles": "{data/**,gas/**,uploads/Activities/**,src/assets/**}"
+      "includeFiles": "{data/**,gas/**,src/assets/**}"
     }
   },
   "rewrites": [
