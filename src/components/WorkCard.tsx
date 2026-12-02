@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Film, Play, ThumbsUp } from 'lucide-react';
+import { Award, Film, Play, ThumbsUp, Trophy } from 'lucide-react';
 import { PublicWork } from '../types';
 
 interface WorkCardProps {
@@ -7,10 +7,69 @@ interface WorkCardProps {
   onWatch: (work: PublicWork) => void;
   onVote: (work: PublicWork) => void;
   compact?: boolean;
+  rank?: number;
 }
 
-export const WorkCard: React.FC<WorkCardProps> = ({ work, onWatch, onVote, compact = false }) => {
+export const WorkCard: React.FC<WorkCardProps> = ({
+  work,
+  onWatch,
+  onVote,
+  compact = false,
+  rank,
+}) => {
   const [imgError, setImgError] = useState(false);
+
+  const renderRankBadge = (position: number) => {
+    if (position === 1) {
+      return (
+        <div
+          className="absolute top-3 left-3 z-10 px-2.5 py-1.5 rounded-lg bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/30 ring-1 ring-amber-100/80 flex items-center gap-1.5"
+          aria-label="อันดับ 1"
+        >
+          <Trophy className="w-3.5 h-3.5 shrink-0" />
+          <span className="font-display text-xs font-bold leading-none tabular-nums">
+            อันดับ 1
+          </span>
+        </div>
+      );
+    }
+    if (position === 2) {
+      return (
+        <div
+          className="absolute top-3 left-3 z-10 px-2.5 py-1.5 rounded-lg bg-gradient-to-br from-slate-100 via-slate-200 to-slate-400 text-slate-950 shadow-lg ring-1 ring-white/80 flex items-center gap-1.5"
+          aria-label="อันดับ 2"
+        >
+          <Award className="w-3.5 h-3.5 shrink-0" />
+          <span className="font-display text-xs font-bold leading-none tabular-nums">
+            อันดับ 2
+          </span>
+        </div>
+      );
+    }
+    if (position === 3) {
+      return (
+        <div
+          className="absolute top-3 left-3 z-10 px-2.5 py-1.5 rounded-lg bg-gradient-to-br from-orange-400 via-amber-600 to-amber-800 text-white shadow-lg shadow-orange-900/40 ring-1 ring-orange-200/40 flex items-center gap-1.5"
+          aria-label="อันดับ 3"
+        >
+          <Award className="w-3.5 h-3.5 shrink-0" />
+          <span className="font-display text-xs font-bold leading-none tabular-nums">
+            อันดับ 3
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div
+        className="absolute top-3 left-3 z-10 px-2.5 py-1.5 rounded-lg bg-[#060914]/85 backdrop-blur-sm border border-white/20 text-slate-100 flex items-center gap-1"
+        aria-label={`อันดับ ${position}`}
+      >
+        <span className="font-mono-tabular text-xs font-semibold leading-none tabular-nums">
+          #{position}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <article className="group bg-[#0D1426] border border-white/10 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:border-blue-500/40 hover:-translate-y-0.5">
@@ -36,6 +95,8 @@ export const WorkCard: React.FC<WorkCardProps> = ({ work, onWatch, onVote, compa
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+
+        {typeof rank === 'number' && rank >= 1 && renderRankBadge(rank)}
 
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
           <span className="w-12 h-12 rounded-full bg-blue-600/90 text-white flex items-center justify-center shadow-lg">

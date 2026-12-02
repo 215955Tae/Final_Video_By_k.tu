@@ -75,6 +75,7 @@ export interface DashboardResponse {
   popularWorks: PublicWork[];
   latestWorks: PublicWork[];
   yearlyTop10: PublicWork[];
+  top10Works?: PublicWork[];
 }
 
 export interface HallOfFameResponse {

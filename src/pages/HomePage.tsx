@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertCircle, ArrowRight, ExternalLink, Play, RefreshCw, ThumbsUp, Trophy } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, ArrowRight, ExternalLink, Pause, Play, RefreshCw, Trophy } from 'lucide-react';
 import { DashboardResponse, PublicWork } from '../types';
 import { WorkCard } from '../components/WorkCard';
 import { PageKey } from '../components/Navbar';
@@ -23,6 +23,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onWatch,
   onVote,
 }) => {
+  const [sliderPaused, setSliderPaused] = useState(false);
   if (loading && !data) {
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12 space-y-12 animate-pulse">
@@ -87,6 +88,23 @@ export const HomePage: React.FC<HomePageProps> = ({
   }
 
   const { stats, settings, popularWorks, latestWorks, yearlyTop10 } = data;
+  const top10Cards = (
+    yearlyTop10.length > 0
+      ? yearlyTop10
+      : data.top10Works && data.top10Works.length > 0
+      ? data.top10Works
+      : popularWorks
+  ).slice(0, 10);
+  const top10IsCurrentYear = yearlyTop10.length > 0;
+  const rankedTop10 = top10Cards.map((work, index) => ({ work, rank: index + 1 }));
+  const marqueeCycles = rankedTop10.length > 0 ? Math.max(1, Math.ceil(6 / rankedTop10.length)) : 1;
+  const halfTrack = Array.from({ length: marqueeCycles }, (_, cycle) =>
+    rankedTop10.map((entry) => ({
+      ...entry,
+      cycleKey: `${cycle}-${entry.work.workId}`,
+    }))
+  ).flat();
+  const isLongTrack = halfTrack.length >= 8;
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 space-y-14">
@@ -190,6 +208,113 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
+      {/* Top 10 Continuous Sliding Cards */}
+      <section id="top10-showcase" className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
+              {top10IsCurrentYear
+                ? `10 อันดับยอดนิยม · ปีการศึกษา ${stats.currentYear}`
+                : '10 อันดับผลงานยอดนิยม'}
+            </h2>
+            <p className="text-sm text-slate-400 mt-1">
+              การ์ดสไลด์อัปเดตอันดับจากคะแนนโหวตจริงในระบบ (ชี้เมาส์เพื่อหยุดและกดรับชมหรือโหวตได้ทันที)
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {rankedTop10.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSliderPaused((prev) => !prev)}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                aria-pressed={sliderPaused}
+              >
+                {sliderPaused ? (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-blue-400" />
+                    <span>เล่นสไลด์ต่อ</span>
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-slate-300" />
+                    <span>หยุดสไลด์</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('halloffame')}
+              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <span>หอเกียรติยศทั้งหมด</span>
+            </button>
+          </div>
+        </div>
+
+        {rankedTop10.length === 0 ? (
+          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-10 text-center space-y-4">
+            <p className="text-sm text-slate-400">
+              ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้ เมื่อมีผลงานที่ผ่านการอนุมัติ การ์ด 10 อันดับแรกจะสไลด์แสดงที่นี่อัตโนมัติ
+            </p>
+            <div>
+              <button
+                type="button"
+                onClick={() => onNavigate('submit')}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <span>ส่งผลงานเข้าประกวด</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="top10-marquee-viewport relative overflow-hidden rounded-2xl py-2">
+            <div
+              className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-16 bg-gradient-to-r from-[#060914] to-transparent z-20"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 sm:w-16 bg-gradient-to-l from-[#060914] to-transparent z-20"
+              aria-hidden="true"
+            />
+
+            <div
+              className={`top10-marquee-track ${isLongTrack ? 'top10-marquee-track-long' : ''}`}
+              data-paused={sliderPaused ? 'true' : 'false'}
+            >
+              <div className="flex gap-5 pr-5 shrink-0">
+                {halfTrack.map(({ work, rank, cycleKey }) => (
+                  <div key={`a-${cycleKey}`} className="w-[272px] sm:w-[308px] shrink-0">
+                    <WorkCard
+                      work={work}
+                      rank={rank}
+                      compact
+                      onWatch={onWatch}
+                      onVote={onVote}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-5 pr-5 shrink-0" aria-hidden="true">
+                {halfTrack.map(({ work, rank, cycleKey }) => (
+                  <div key={`b-${cycleKey}`} className="w-[272px] sm:w-[308px] shrink-0">
+                    <WorkCard
+                      work={work}
+                      rank={rank}
+                      compact
+                      onWatch={onWatch}
+                      onVote={onVote}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Popular Works */}
       <section className="space-y-6">
         <div className="flex items-end justify-between gap-4">
@@ -247,91 +372,6 @@ export const HomePage: React.FC<HomePageProps> = ({
             ))}
           </div>
         )}
-      </section>
-
-      {/* Current Year Top 10 */}
-      <section className="space-y-6">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
-              TOP 10 ประจำปีการศึกษา {stats.currentYear}
-            </h2>
-            <p className="text-sm text-slate-400 mt-1">
-              อัปเดตอันดับแบบเรียลไทม์จากคะแนนโหวตจริงในฐานข้อมูล
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('halloffame')}
-            className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span>หอเกียรติยศเต็มรูปแบบ</span>
-          </button>
-        </div>
-
-        <div className="bg-[#0D1426] border border-white/10 rounded-2xl divide-y divide-white/10">
-          {yearlyTop10.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400">
-              ยังไม่มีผลงานในปีการศึกษา {stats.currentYear}
-            </div>
-          ) : (
-            yearlyTop10.map((work, index) => (
-              <div
-                key={work.workId}
-                className="p-4 md:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white/[0.02] transition-colors"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <span
-                    className={`tabular-nums text-lg font-bold w-8 shrink-0 ${
-                      index === 0
-                        ? 'text-amber-400'
-                        : index === 1
-                        ? 'text-slate-200'
-                        : index === 2
-                        ? 'text-amber-600'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    #{index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-sm md:text-base font-semibold text-white truncate">
-                      {work.workTitle}
-                    </h3>
-                    <p className="text-xs text-slate-400 truncate mt-0.5">
-                      {work.studentName} · {work.classLevel} / {work.room}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                  <span className="tabular-nums text-sm font-semibold text-blue-400 px-2">
-                    {work.voteCount.toLocaleString()} โหวต
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onWatch(work)}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>รับชม</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onVote(work)}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5" />
-                      <span>โหวต</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
       </section>
     </div>
   );

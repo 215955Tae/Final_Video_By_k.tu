@@ -870,6 +870,14 @@ export function createShowcaseApp() {
       .slice(0, 10)
       .map(toPublicWork);
 
+    const top10Works =
+      yearlyTop10.length > 0
+        ? yearlyTop10
+        : [...approved]
+            .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
+            .slice(0, 10)
+            .map(toPublicWork);
+
     res.json({
       settings: toPublicSettings(db),
       stats: {
@@ -881,6 +889,7 @@ export function createShowcaseApp() {
       popularWorks,
       latestWorks,
       yearlyTop10,
+      top10Works,
     });
   });
 
