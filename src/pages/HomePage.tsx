@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -38,6 +38,12 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [sliderPaused, setSliderPaused] = useState(false);
   const [featuredImgError, setFeaturedImgError] = useState(false);
+  const [heroImgError, setHeroImgError] = useState(false);
+
+  const heroChampion = data?.yearlyTop10?.[0] || null;
+  useEffect(() => {
+    setHeroImgError(false);
+  }, [heroChampion?.workId, heroChampion?.thumbnailUrl]);
 
   if (loading && !data) {
     return (
@@ -103,6 +109,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   }
 
   const { stats, settings, featuredWork, weeklyPopularWorks, popularWorks, latestWorks, yearlyTop10 } = data;
+  const heroChampionWork = yearlyTop10[0] || null;
+  const hasHeroChampionImage = Boolean(heroChampionWork?.thumbnailUrl && !heroImgError);
   const weeklyWorks =
     weeklyPopularWorks && weeklyPopularWorks.length > 0 ? weeklyPopularWorks : popularWorks;
   const top10Cards = (
@@ -157,23 +165,75 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 dark:bg-[#0D1426] min-h-[280px] lg:min-h-[380px] shadow-sm dark:shadow-none">
-          <img
-            src="/src/assets/images/hero_cinema_showcase_1795749966702.jpg"
-            alt="นักเรียนกำลังถ่ายทำภาพยนตร์สั้นในสตูดิโอ"
-            referrerPolicy="no-referrer"
-            className="w-full h-full lg:h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#060914]/90 via-[#060914]/25 to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4">
-            <div>
-              <p className="text-xs text-blue-300 font-medium">
-                {settings.submitOpen ? 'เปิดรับผลงานถึงสิ้นภาคเรียน' : 'ปิดรับการส่งผลงานชั่วคราว'}
-              </p>
-              <p className="text-base font-semibold text-white mt-0.5">
-                {settings.siteName} · ปีการศึกษา {stats.currentYear}
-              </p>
+        <div className="lg:col-span-6 group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 dark:bg-[#0D1426] h-[280px] sm:h-[340px] lg:h-[390px] shadow-sm dark:shadow-none">
+          {heroChampionWork && hasHeroChampionImage ? (
+            <button
+              type="button"
+              onClick={() => onWatch(heroChampionWork)}
+              className="w-full h-full block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              aria-label={`รับชมผลงานอันดับ 1 ปีการศึกษา ${heroChampionWork.academicYear}: ${heroChampionWork.workTitle}`}
+            >
+              <img
+                key={heroChampionWork.thumbnailUrl}
+                src={heroChampionWork.thumbnailUrl}
+                alt={`ภาพปกผลงานอันดับ 1 ประจำปีการศึกษา ${heroChampionWork.academicYear}: ${heroChampionWork.workTitle}`}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgError(true)}
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10 pointer-events-none">
+                <span className="w-14 h-14 rounded-full bg-blue-600/90 text-white flex items-center justify-center shadow-xl">
+                  <Play className="w-6 h-6 fill-current ml-0.5" />
+                </span>
+              </span>
+            </button>
+          ) : (
+            <img
+              src="/src/assets/images/hero_cinema_showcase_1795749966702.jpg"
+              alt="นักเรียนกำลังถ่ายทำภาพยนตร์สั้นในสตูดิโอ"
+              referrerPolicy="no-referrer"
+              className="w-full h-full lg:h-full object-cover"
+            />
+          )}
+
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060914]/90 via-[#060914]/25 to-transparent" />
+
+          {heroChampionWork && (
+            <div className="pointer-events-none absolute top-4 left-4 z-10 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-slate-950 shadow-lg flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
+              <span className="font-display text-xs font-bold leading-none tabular-nums">
+                อันดับ 1 · ปีการศึกษา {heroChampionWork.academicYear}
+              </span>
             </div>
+          )}
+
+          <div className="absolute bottom-5 left-5 right-5 z-10 flex items-end justify-between gap-4">
+            {heroChampionWork ? (
+              <div className="min-w-0">
+                <p className="text-xs text-amber-300 font-medium tabular-nums">
+                  คะแนนสูงสุดประจำปี · {heroChampionWork.voteCount.toLocaleString()} โหวต
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onWatch(heroChampionWork)}
+                  className="text-left text-base sm:text-lg font-bold text-white hover:text-blue-300 hover:underline underline-offset-4 mt-0.5 line-clamp-1 transition-colors"
+                >
+                  {heroChampionWork.workTitle}
+                </button>
+                <p className="text-xs text-slate-300 truncate mt-0.5">
+                  {heroChampionWork.studentName} · {heroChampionWork.classLevel} / {heroChampionWork.room}
+                </p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs text-blue-300 font-medium">
+                  {settings.submitOpen ? 'เปิดรับผลงานถึงสิ้นภาคเรียน' : 'ปิดรับการส่งผลงานชั่วคราว'}
+                </p>
+                <p className="text-base font-semibold text-white mt-0.5">
+                  {settings.siteName} · ปีการศึกษา {stats.currentYear}
+                </p>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('halloffame')}
