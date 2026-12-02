@@ -410,7 +410,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(settingsForm),
+      body: JSON.stringify({ ...settingsForm, maxFileSizeMB: 500 }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -1831,18 +1831,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">
-                    ขนาดไฟล์สูงสุด (MB — อย่างน้อย 50 MB สูงสุด 500 MB)
+                    ขนาดไฟล์อัปโหลดสูงสุด (กำหนดคงที่ 500 MB)
                   </label>
                   <input
                     type="number"
-                    min={50}
-                    max={500}
-                    value={settingsForm.maxFileSizeMB}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, maxFileSizeMB: Number(e.target.value) })
-                    }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm tabular-nums"
+                    value={500}
+                    readOnly
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-100 dark:bg-[#070B16]/70 border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 text-sm tabular-nums cursor-not-allowed"
                   />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    ระบบกำหนดขนาดไฟล์วิดีโอสูงสุดคงที่ 500 MB อัตโนมัติ
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">สีหลักของเว็บไซต์</label>

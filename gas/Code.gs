@@ -180,7 +180,7 @@ function ensureSheetsInitialized_(ss, overrideDriveFolderId) {
       'TRUE',
       String(overrideDriveFolderId || CONFIG.ROOT_DRIVE_FOLDER_ID),
       ss.getId(),
-      100,
+      500,
       'TRUE',
       'TRUE',
       '#2563EB',
@@ -226,7 +226,7 @@ function getSettingsMap_() {
     autoAcademicYear: true,
     driveFolderId: CONFIG.ROOT_DRIVE_FOLDER_ID,
     spreadsheetId: ss.getId(),
-    maxFileSizeMB: 100,
+    maxFileSizeMB: 500,
     submitOpen: true,
     voteOpen: true,
     primaryColor: '#2563EB',
@@ -242,7 +242,7 @@ function getSettingsMap_() {
   const applySetting = (k, rawVal) => {
     const v = String(rawVal || '').trim();
     if (!k) return;
-    if (k === 'maxFileSizeMB') map.maxFileSizeMB = Number(v) || 100;
+    if (k === 'maxFileSizeMB') map.maxFileSizeMB = 500;
     else if (k === 'autoAcademicYear') map.autoAcademicYear = v.toUpperCase() === 'TRUE';
     else if (k === 'submitOpen') map.submitOpen = v.toUpperCase() === 'TRUE';
     else if (k === 'voteOpen') map.voteOpen = v.toUpperCase() === 'TRUE';
@@ -1041,7 +1041,7 @@ function adminUpdateSettings(token, newSettings) {
   if (headers[0] === 'Key') {
     const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues() : [];
     keys.forEach((k) => {
-      let val = newSettings[k];
+      let val = k === 'maxFileSizeMB' ? 500 : newSettings[k];
       if (typeof val === 'boolean') val = val ? 'TRUE' : 'FALSE';
       let found = false;
       for (let i = 0; i < rows.length; i++) {
@@ -1055,7 +1055,7 @@ function adminUpdateSettings(token, newSettings) {
     });
   } else {
     keys.forEach((k) => {
-      let val = newSettings[k];
+      let val = k === 'maxFileSizeMB' ? 500 : newSettings[k];
       if (typeof val === 'boolean') val = val ? 'TRUE' : 'FALSE';
       let colIdx = headers.indexOf(k);
       if (colIdx === -1) {

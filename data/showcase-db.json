@@ -9,7 +9,7 @@
     "driveFolderId": "1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d",
     "spreadsheetId": "13H0F7mRSHKw2HVy2ouVWDiRnuV6-bO0f9HSGuHjUbbQ",
     "gasWebAppUrl": "https://script.google.com/macros/s/AKfycbwac9fS6Lenu9s8TyLBMoBFvGlL26PSTmkpzaXfGCWSZxCJeWnWxLt_5eWdm9sKghZz/exec",
-    "maxFileSizeMB": 100,
+    "maxFileSizeMB": 500,
     "submitOpen": true,
     "voteOpen": true,
     "primaryColor": "#2563EB",

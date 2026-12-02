@@ -109,7 +109,7 @@
 
   <?!= include('JavaScript'); ?>
   <script>
-    var MAX_SIZE_MB = Number('<?= publicSettings.maxFileSizeMB ?>') || 100;
+    var MAX_SIZE_MB = Number('<?= publicSettings.maxFileSizeMB ?>') || 500;
 
     function fileToBase64(file) {
       return new Promise(function (resolve, reject) {

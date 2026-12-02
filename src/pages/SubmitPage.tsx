@@ -42,7 +42,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [proxyBlocked, setProxyBlocked] = useState(false);
   const [submittedWork, setSubmittedWork] = useState<PublicWork | null>(null);
 
-  const maxMB = settings?.maxFileSizeMB || 100;
+  const maxMB = settings?.maxFileSizeMB || 500;
 
   const handleVideoChange = (file: File | null) => {
     setErrorMsg('');

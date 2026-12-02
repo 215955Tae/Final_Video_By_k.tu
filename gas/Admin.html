@@ -50,8 +50,8 @@
             <input id="set-year" type="text" class="input-field" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">ขนาดไฟล์สูงสุด (MB — อย่างน้อย 50 MB)</label>
-            <input id="set-maxmb" type="number" min="50" max="500" class="input-field" />
+            <label class="block text-xs text-slate-400 mb-1">ขนาดไฟล์อัปโหลดสูงสุด (กำหนดคงที่ 500 MB)</label>
+            <input id="set-maxmb" type="number" value="500" readonly class="input-field opacity-80 cursor-not-allowed" />
           </div>
           <label class="flex items-center gap-2 text-sm text-slate-200">
             <input id="set-submit" type="checkbox" /> เปิดรับการส่งผลงาน
@@ -110,7 +110,7 @@
     function loadAdminData() {
       runGas('adminGetOverview', adminToken).then(function (data) {
         document.getElementById('set-year').value = data.settings.currentAcademicYear || '2569';
-        document.getElementById('set-maxmb').value = data.settings.maxFileSizeMB || 100;
+        document.getElementById('set-maxmb').value = 500;
         document.getElementById('set-submit').checked = Boolean(data.settings.submitOpen);
         document.getElementById('set-vote').checked = Boolean(data.settings.voteOpen);
         document.getElementById('set-autoyear').checked = Boolean(data.settings.autoAcademicYear);
@@ -149,7 +149,7 @@
       e.preventDefault();
       var payload = {
         currentAcademicYear: document.getElementById('set-year').value.trim(),
-        maxFileSizeMB: Number(document.getElementById('set-maxmb').value),
+        maxFileSizeMB: 500,
         submitOpen: document.getElementById('set-submit').checked,
         voteOpen: document.getElementById('set-vote').checked,
         autoAcademicYear: document.getElementById('set-autoyear').checked,

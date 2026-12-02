@@ -51,6 +51,7 @@ const FIXED_DRIVE_FOLDER_ID = '1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d';
 const FIXED_SPREADSHEET_ID = '13H0F7mRSHKw2HVy2ouVWDiRnuV6-bO0f9HSGuHjUbbQ';
 const FIXED_GAS_WEB_APP_URL =
   'https://script.google.com/macros/s/AKfycbwac9fS6Lenu9s8TyLBMoBFvGlL26PSTmkpzaXfGCWSZxCJeWnWxLt_5eWdm9sKghZz/exec';
+const FIXED_MAX_FILE_SIZE_MB = 500;
 
 function getOrCreateLocalSessionSecret(): string {
   try {
@@ -240,6 +241,8 @@ function applySettingsDefaults(settings: SystemSettings): SystemSettings {
     settings.gasWebAppUrl = defaultGasUrl;
   }
 
+  settings.maxFileSizeMB = FIXED_MAX_FILE_SIZE_MB;
+
   return settings;
 }
 
@@ -261,7 +264,7 @@ function createInitialDatabase(): DatabaseSchema {
       driveFolderId: FIXED_DRIVE_FOLDER_ID,
       spreadsheetId: FIXED_SPREADSHEET_ID,
       gasWebAppUrl: FIXED_GAS_WEB_APP_URL,
-      maxFileSizeMB: 100,
+      maxFileSizeMB: FIXED_MAX_FILE_SIZE_MB,
       submitOpen: true,
       voteOpen: true,
       primaryColor: '#2563EB',
@@ -2322,10 +2325,7 @@ export function createShowcaseApp() {
         db.settings.gasLastSyncError = '';
       }
       applySettingsDefaults(db.settings);
-      if (s.maxFileSizeMB !== undefined) {
-        const mb = Number(s.maxFileSizeMB);
-        if (!Number.isNaN(mb) && mb >= 50 && mb <= 500) db.settings.maxFileSizeMB = mb;
-      }
+      db.settings.maxFileSizeMB = FIXED_MAX_FILE_SIZE_MB;
       if (typeof s.submitOpen === 'boolean') db.settings.submitOpen = s.submitOpen;
       if (typeof s.voteOpen === 'boolean') db.settings.voteOpen = s.voteOpen;
       if (typeof s.requireStudentVerification === 'boolean') {
