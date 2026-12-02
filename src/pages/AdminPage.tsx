@@ -35,7 +35,7 @@ interface AdminPageProps {
   onDataChanged: () => void;
 }
 
-type AdminTab = 'works' | 'students' | 'votes' | 'settings' | 'gas';
+type AdminTab = 'overview' | 'works' | 'students' | 'votes' | 'settings' | 'gas';
 
 interface OverviewData {
   works: AdminWork[];
@@ -74,7 +74,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>('works');
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [overviewYear, setOverviewYear] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Approved' | 'Rejected'>('ALL');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
@@ -568,77 +569,173 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   );
   const currentGasContent = gasFiles.find((f) => f.filename === selectedGasFile)?.content || '';
 
+  // Available academic years across settings, works, students, votes
+  const overviewYears = overview
+    ? Array.from(
+        new Set<string>([
+          ...(overview.settings.availableYears || []),
+          overview.settings.currentAcademicYear,
+          ...overview.works.map((w) => w.academicYear),
+          ...overview.students.map((s) => s.academicYear),
+          ...overview.votes.map((v) => v.academicYear),
+        ].filter(Boolean))
+      ).sort((a, b) => b.localeCompare(a))
+    : [];
+
+  // Year-scoped datasets for System Overview
+  const scopedWorks = overview
+    ? overviewYear === 'ALL'
+      ? overview.works
+      : overview.works.filter((w) => w.academicYear === overviewYear)
+    : [];
+  const scopedStudents = overview
+    ? overviewYear === 'ALL'
+      ? overview.students
+      : overview.students.filter((s) => s.academicYear === overviewYear)
+    : [];
+  const scopedVotes = overview
+    ? overviewYear === 'ALL'
+      ? overview.votes
+      : overview.votes.filter((v) => v.academicYear === overviewYear)
+    : [];
+
+  const scopedApprovedWorks = scopedWorks.filter((w) => w.status === 'Approved');
+  const scopedPendingWorks = scopedWorks.filter((w) => w.status === 'Pending');
+  const scopedRejectedWorks = scopedWorks.filter((w) => w.status === 'Rejected');
+  const scopedValidVotes = scopedVotes.filter((v) => v.voteStatus === 'Valid');
+  const scopedVoidVotes = scopedVotes.filter((v) => v.voteStatus !== 'Valid');
+
+  const scopedApprovalRate =
+    scopedWorks.length > 0 ? (scopedApprovedWorks.length / scopedWorks.length) * 100 : 0;
+  const scopedTotalBytes = scopedWorks.reduce((sum, w) => sum + (w.fileSizeBytes || 0), 0);
+  const scopedTotalMB = scopedTotalBytes / (1024 * 1024);
+
+  const scopedUniqueCreators = new Set(scopedWorks.map((w) => w.studentId)).size;
+  const scopedUniqueRooms = new Set(scopedWorks.map((w) => `${w.classLevel}/${w.room}`)).size;
+  const scopedActiveStudents = scopedStudents.filter((s) => s.activeStatus === 'Active').length;
+  const scopedInactiveStudents = scopedStudents.length - scopedActiveStudents;
+
+  const scopedUniqueVoters = new Set(scopedValidVotes.map((v) => v.studentId)).size;
+  const scopedAvgVotesPerApproved =
+    scopedApprovedWorks.length > 0 ? scopedValidVotes.length / scopedApprovedWorks.length : 0;
+
+  // Map valid vote count per work in current scope
+  const scopedVoteMap = new Map<string, number>();
+  for (const v of scopedValidVotes) {
+    scopedVoteMap.set(v.workId, (scopedVoteMap.get(v.workId) || 0) + 1);
+  }
+  const getScopedWorkVotes = (w: AdminWork) =>
+    scopedVoteMap.get(w.workId) ?? w.voteCount ?? 0;
+
+  const gradeLevels: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+  const gradeBreakdown = gradeLevels.map((level) => {
+    const worksInGrade = scopedWorks.filter((w) => w.classLevel === level);
+    const approved = worksInGrade.filter((w) => w.status === 'Approved').length;
+    const pending = worksInGrade.filter((w) => w.status === 'Pending').length;
+    const rejected = worksInGrade.filter((w) => w.status === 'Rejected').length;
+    const creators = new Set(worksInGrade.map((w) => w.studentId)).size;
+    const votes = worksInGrade.reduce((sum, w) => sum + getScopedWorkVotes(w), 0);
+    const voteSharePct = scopedValidVotes.length > 0 ? (votes / scopedValidVotes.length) * 100 : 0;
+    return {
+      level,
+      total: worksInGrade.length,
+      approved,
+      pending,
+      rejected,
+      creators,
+      votes,
+      voteSharePct,
+    };
+  });
+
+  const roomMap = new Map<
+    string,
+    { key: string; classLevel: ClassLevel; room: string; total: number; approved: number; creators: Set<string>; votes: number }
+  >();
+  for (const w of scopedWorks) {
+    const key = `${w.classLevel} / ${w.room}`;
+    if (!roomMap.has(key)) {
+      roomMap.set(key, {
+        key,
+        classLevel: w.classLevel,
+        room: w.room,
+        total: 0,
+        approved: 0,
+        creators: new Set<string>(),
+        votes: 0,
+      });
+    }
+    const entry = roomMap.get(key)!;
+    entry.total += 1;
+    if (w.status === 'Approved') entry.approved += 1;
+    entry.creators.add(w.studentId);
+    entry.votes += getScopedWorkVotes(w);
+  }
+  const roomBreakdown = Array.from(roomMap.values())
+    .map((r) => ({ ...r, creatorCount: r.creators.size }))
+    .sort((a, b) => b.votes - a.votes || b.total - a.total || a.key.localeCompare(b.key));
+
+  const yearlyComparison = overview
+    ? overviewYears.map((yr) => {
+        const yWorks = overview.works.filter((w) => w.academicYear === yr);
+        const yVotes = overview.votes.filter((v) => v.academicYear === yr && v.voteStatus === 'Valid');
+        const yStudents = overview.students.filter((s) => s.academicYear === yr);
+        return {
+          year: yr,
+          totalWorks: yWorks.length,
+          approvedWorks: yWorks.filter((w) => w.status === 'Approved').length,
+          pendingWorks: yWorks.filter((w) => w.status === 'Pending').length,
+          creators: new Set(yWorks.map((w) => w.studentId)).size,
+          rosterCount: yStudents.length,
+          validVotes: yVotes.length,
+        };
+      })
+    : [];
+
+  const topScopedWorks = [...scopedWorks]
+    .sort((a, b) => getScopedWorkVotes(b) - getScopedWorkVotes(a) || b.submitDate.localeCompare(a.submitDate))
+    .slice(0, 5);
+
+  const pendingTotalGlobal = overview?.stats.pendingWorks ?? 0;
+
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">ระบบผู้ดูแล (Admin Panel)</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            อนุมัติผลงาน ตรวจสอบการโหวต จัดการรายชื่อนักเรียน และส่งออกโค้ด Google Apps Script
+            ภาพรวมสถิติ อนุมัติผลงาน ตรวจสอบการโหวต จัดการรายชื่อนักเรียน และส่งออกโค้ด Google Apps Script
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onSetToken(null)}
-          className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2 self-start sm:self-auto shadow-sm dark:shadow-none"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>ออกจากระบบ</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={loadOverview}
+            disabled={loadingOverview}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5 shadow-sm dark:shadow-none"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingOverview ? 'animate-spin' : ''}`} />
+            <span>รีเฟรช</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSetToken(null)}
+            className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2 shadow-sm dark:shadow-none"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>ออกจากระบบ</span>
+          </button>
+        </div>
       </div>
-
-      {/* System Overview (ภาพรวมระบบ) */}
-      {overview && (
-        <section aria-label="ภาพรวมระบบ" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              ภาพรวมระบบ
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              ผู้เข้าชมเว็บไซต์ {(overview.stats.totalViews ?? 0).toLocaleString()} ครั้ง
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">จำนวนผลงาน</p>
-              <p className="text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-                {overview.stats.totalWorks.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                อนุมัติแล้ว {overview.stats.approvedWorks} · รออนุมัติ {overview.stats.pendingWorks} · ปฏิเสธ{' '}
-                {overview.stats.rejectedWorks}
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">นักเรียน</p>
-              <p className="text-3xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                {overview.stats.totalStudents.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                ใช้งานได้ {(overview.stats.activeStudents ?? overview.stats.totalStudents).toLocaleString()} คน ·
-                ผู้ร่วมส่งผลงาน {(overview.stats.uniqueCreators ?? 0).toLocaleString()} คน
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">คะแนนโหวต</p>
-              <p className="text-3xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
-                {overview.stats.totalVotes.toLocaleString()}
-              </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                โหวตที่นับผลรวม · รออนุมัติตรวจสอบ {overview.stats.pendingWorks} รายการ
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap gap-2 p-1.5 bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-xl w-fit shadow-sm dark:shadow-none">
         {[
-          { key: 'works' as AdminTab, label: 'จัดการผลงาน' },
+          { key: 'overview' as AdminTab, label: 'ภาพรวมระบบ' },
+          {
+            key: 'works' as AdminTab,
+            label: pendingTotalGlobal > 0 ? `จัดการผลงาน (รออนุมัติ ${pendingTotalGlobal})` : 'จัดการผลงาน',
+          },
           { key: 'students' as AdminTab, label: 'รายชื่อนักเรียน' },
           { key: 'votes' as AdminTab, label: 'ประวัติการโหวต' },
           { key: 'settings' as AdminTab, label: 'ตั้งค่าระบบ' },
@@ -663,6 +760,556 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         <div className="h-64 bg-slate-200 dark:bg-[#0D1426] rounded-2xl animate-pulse" />
       ) : (
         <>
+          {/* Tab 0: Detailed System Overview (ภาพรวมระบบ) */}
+          {tab === 'overview' && overview && (
+            <div className="space-y-8">
+              {/* Year Filter Header Bar */}
+              <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm dark:shadow-none">
+                <div className="space-y-1">
+                  <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                    ภาพรวมระบบ{overviewYear === 'ALL' ? ' (ทุกปีการศึกษา)' : ` · ปีการศึกษา ${overviewYear}`}
+                  </h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    สรุปข้อมูลผลงาน นักเรียน ผู้เข้าชม และคะแนนโหวตแยกตามปีการศึกษา ระดับชั้น และห้องเรียน
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOverviewYear('ALL')}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
+                        overviewYear === 'ALL'
+                          ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-500'
+                          : 'bg-slate-50 dark:bg-[#070B16] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      ทุกปีการศึกษา
+                    </button>
+                    {overviewYears.map((yr) => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setOverviewYear(yr)}
+                        className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border tabular-nums transition-colors whitespace-nowrap ${
+                          overviewYear === yr
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-500'
+                            : 'bg-slate-50 dark:bg-[#070B16] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        ปี {yr}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label htmlFor="admin-overview-year-select" className="sr-only">
+                    เลือกปีการศึกษา
+                  </label>
+                  <select
+                    id="admin-overview-year-select"
+                    value={overviewYear}
+                    onChange={(e) => setOverviewYear(e.target.value)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="ALL">แสดงทุกปีการศึกษา</option>
+                    {overviewYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        ปีการศึกษา {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 4 Detailed KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">จำนวนผลงาน</p>
+                      <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        อนุมัติ {scopedApprovalRate.toFixed(0)}%
+                      </span>
+                    </div>
+                    <p className="text-3xl font-bold tabular-nums text-slate-900 dark:text-white mt-1.5">
+                      {scopedWorks.length.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-1 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>อนุมัติแล้ว</span>
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        {scopedApprovedWorks.length.toLocaleString()} รายการ
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>รออนุมัติ / ปฏิเสธ</span>
+                      <span>
+                        <span className="font-semibold text-amber-600 dark:text-amber-400">
+                          {scopedPendingWorks.length.toLocaleString()}
+                        </span>{' '}
+                        /{' '}
+                        <span className="font-semibold text-rose-600 dark:text-rose-400">
+                          {scopedRejectedWorks.length.toLocaleString()}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>ขนาดไฟล์วิดีโอรวม</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {scopedTotalMB >= 1024
+                          ? `${(scopedTotalMB / 1024).toFixed(2)} GB`
+                          : `${scopedTotalMB.toFixed(1)} MB`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">นักเรียนและผู้สร้างสรรค์</p>
+                      <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                        {scopedUniqueRooms.toLocaleString()} ห้องเรียน
+                      </span>
+                    </div>
+                    <p className="text-3xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1.5">
+                      {scopedUniqueCreators.toLocaleString()}
+                      <span className="text-sm font-normal text-slate-500 dark:text-slate-400 ml-1.5">
+                        ผู้ส่งผลงาน
+                      </span>
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-1 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>รายชื่อในทะเบียน STUDENTS</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {scopedStudents.length.toLocaleString()} คน
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>ใช้งานได้ / ระงับสิทธิ์</span>
+                      <span>
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          {scopedActiveStudents.toLocaleString()}
+                        </span>{' '}
+                        / {scopedInactiveStudents.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>สิทธิ์รหัสอัตโนมัติ</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">10000–50000</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">คะแนนโหวต</p>
+                      <span className="text-xs font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                        เฉลี่ย {scopedAvgVotesPerApproved.toFixed(1)} / ผลงาน
+                      </span>
+                    </div>
+                    <p className="text-3xl font-bold tabular-nums text-blue-600 dark:text-blue-400 mt-1.5">
+                      {scopedValidVotes.length.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-1 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <div className="flex justify-between">
+                      <span>นักเรียนที่ร่วมโหวต (ไม่ซ้ำรหัส)</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {scopedUniqueVoters.toLocaleString()} คน
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>คะแนนโหวตที่ไม่นับผล (Void)</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {scopedVoidVotes.length.toLocaleString()} รายการ
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>สถานะระบบโหวต</span>
+                      <span
+                        className={`font-semibold ${
+                          overview.settings.voteOpen
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {overview.settings.voteOpen ? 'เปิดรับโหวต' : 'ปิดโหวตชั่วคราว'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">ผู้เข้าชมและระบบ</p>
+                      <span className="text-xs font-medium text-violet-600 dark:text-violet-400 tabular-nums">
+                        ปีระบบ {overview.settings.currentAcademicYear}
+                      </span>
+                    </div>
+                    <p className="text-3xl font-bold tabular-nums text-violet-600 dark:text-violet-400 mt-1.5">
+                      {(overview.stats.totalViews ?? 0).toLocaleString()}
+                      <span className="text-sm font-normal text-slate-500 dark:text-slate-400 ml-1.5">
+                        ครั้ง
+                      </span>
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                    <div className="flex justify-between">
+                      <span>การส่งผลงาน</span>
+                      <span
+                        className={`font-semibold ${
+                          overview.settings.submitOpen
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {overview.settings.submitOpen ? 'เปิดรับผลงาน' : 'ปิดรับผลงาน'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Google Apps Script</span>
+                      <span
+                        className={`font-semibold ${
+                          overview.settings.gasWebAppUrl
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {overview.settings.gasWebAppUrl ? 'เชื่อมต่อแล้ว' : 'ยังไม่ตั้งค่า'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="shrink-0">ซิงค์ล่าสุด</span>
+                      <span className="truncate tabular-nums text-slate-800 dark:text-slate-200">
+                        {overview.settings.gasLastSyncAt
+                          ? new Date(overview.settings.gasLastSyncAt).toLocaleString('th-TH')
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pending Approval Alert Strip if any pending in scope */}
+              {scopedPendingWorks.length > 0 && (
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-950 dark:text-amber-100">
+                        มีผลงานรออนุมัติใน{overviewYear === 'ALL' ? 'ระบบ' : `ปีการศึกษา ${overviewYear}`}{' '}
+                        จำนวน {scopedPendingWorks.length.toLocaleString()} รายการ
+                      </h3>
+                      <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                        สามารถกดอนุมัติหรือปฏิเสธได้ทันทีด้านล่าง หรือไปที่แท็บจัดการผลงาน
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter('Pending');
+                        setTab('works');
+                      }}
+                      className="min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 whitespace-nowrap self-start sm:self-auto"
+                    >
+                      ดูทั้งหมดในจัดการผลงาน
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-amber-200/70 dark:divide-amber-500/20 bg-white/80 dark:bg-[#0D1426]/80 rounded-xl border border-amber-200/80 dark:border-amber-500/20">
+                    {scopedPendingWorks.slice(0, 5).map((w) => (
+                      <div
+                        key={`pending-${w.workId}`}
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {w.workTitle}
+                          </div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                            {w.workId} · {w.studentName} ({w.studentId}) · {w.classLevel} / {w.room} · ปี {w.academicYear}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={updatingWorkId === w.workId}
+                            onClick={() => handleUpdateStatus(w.workId, 'Approved')}
+                            className="min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50 flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>อนุมัติ</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updatingWorkId === w.workId}
+                            onClick={() => handleUpdateStatus(w.workId, 'Rejected')}
+                            className="min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium bg-white dark:bg-white/5 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/10 disabled:opacity-50 flex items-center gap-1"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>ปฏิเสธ</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Grade Level Breakdown Table (ม.1 - ม.6) */}
+              <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+                <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      รายละเอียดแยกตามระดับชั้น (ม.1 – ม.6)
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      แสดงจำนวนผลงาน สถานะการอนุมัติ ผู้ร่วมส่ง และสัดส่วนคะแนนโหวตของแต่ละระดับชั้น
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#070B16] text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      <tr>
+                        <th className="py-3 px-5">ระดับชั้น</th>
+                        <th className="py-3 px-4 text-right">ผลงานทั้งหมด</th>
+                        <th className="py-3 px-4 text-right">อนุมัติแล้ว</th>
+                        <th className="py-3 px-4 text-right">รออนุมัติ</th>
+                        <th className="py-3 px-4 text-right">ปฏิเสธ</th>
+                        <th className="py-3 px-4 text-right">ผู้ส่ง (คน)</th>
+                        <th className="py-3 px-5 text-right">คะแนนโหวต (สัดส่วน)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/10 tabular-nums">
+                      {gradeBreakdown.map((row) => (
+                        <tr key={row.level} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                          <td className="py-3 px-5 font-semibold text-slate-900 dark:text-white">
+                            {row.level}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-slate-900 dark:text-white">
+                            {row.total.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right text-emerald-600 dark:text-emerald-400 font-medium">
+                            {row.approved.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right text-amber-600 dark:text-amber-400">
+                            {row.pending.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right text-rose-600 dark:text-rose-400">
+                            {row.rejected.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700 dark:text-slate-300">
+                            {row.creators.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-5 text-right">
+                            <div className="flex items-center justify-end gap-3">
+                              <span className="font-semibold text-blue-600 dark:text-blue-400">
+                                {row.votes.toLocaleString()}
+                              </span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 w-12 text-right">
+                                {row.voteSharePct.toFixed(1)}%
+                              </span>
+                              <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden hidden sm:block">
+                                <div
+                                  className="h-full rounded-full bg-blue-600 dark:bg-blue-400"
+                                  style={{ width: `${Math.min(100, row.voteSharePct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 2-Column Deep Analytics: Yearly Comparison + Rooms | Top Works in Scope */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Left Column: Yearly Summary + Classroom Breakdown */}
+                <div className="lg:col-span-6 space-y-6">
+                  {/* Yearly Comparison */}
+                  <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+                    <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        สรุปแยกตามปีการศึกษา
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        กดที่ปีการศึกษาเพื่อสลับดูภาพรวมเฉพาะปีนั้น
+                      </p>
+                    </div>
+                    <div className="divide-y divide-slate-200 dark:divide-white/10 tabular-nums">
+                      {yearlyComparison.map((y) => {
+                        const isSelected = overviewYear === y.year;
+                        return (
+                          <button
+                            key={y.year}
+                            type="button"
+                            onClick={() => setOverviewYear(isSelected ? 'ALL' : y.year)}
+                            className={`w-full px-5 py-3.5 text-left flex items-center justify-between gap-4 transition-colors ${
+                              isSelected
+                                ? 'bg-blue-50 dark:bg-blue-600/15'
+                                : 'hover:bg-slate-50 dark:hover:bg-white/[0.02]'
+                            }`}
+                          >
+                            <div>
+                              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                ปีการศึกษา {y.year}
+                                {y.year === overview.settings.currentAcademicYear ? ' (ปีปัจจุบัน)' : ''}
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                อนุมัติแล้ว {y.approvedWorks} · รออนุมัติ {y.pendingWorks} · นักเรียนในทะเบียน {y.rosterCount} คน
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                {y.totalWorks.toLocaleString()} ผลงาน
+                              </div>
+                              <div className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                                {y.validVotes.toLocaleString()} โหวต
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Classroom Breakdown */}
+                  <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+                    <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        สรุปแยกตามห้องเรียน ({roomBreakdown.length} ห้อง)
+                      </h3>
+                    </div>
+                    {roomBreakdown.length === 0 ? (
+                      <p className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                        ยังไม่มีผลงานในปีการศึกษาที่เลือก
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-200 dark:divide-white/10 tabular-nums max-h-72 overflow-y-auto">
+                        {roomBreakdown.map((r) => (
+                          <div
+                            key={r.key}
+                            className="px-5 py-3 flex items-center justify-between gap-4 text-sm"
+                          >
+                            <div>
+                              <span className="font-semibold text-slate-900 dark:text-white">{r.key}</span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400 ml-2">
+                                ผู้ส่ง {r.creatorCount} คน
+                              </span>
+                            </div>
+                            <div className="text-right text-xs">
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                {r.total} ผลงาน (อนุมัติ {r.approved})
+                              </span>
+                              <span className="text-blue-600 dark:text-blue-400 font-semibold ml-3">
+                                {r.votes.toLocaleString()} โหวต
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Column: Top 5 Works in Selected Year */}
+                <div className="lg:col-span-6 bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-sm dark:shadow-none flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        5 อันดับผลงานคะแนนสูงสุด
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {overviewYear === 'ALL' ? 'รวมทุกปีการศึกษา' : `เฉพาะปีการศึกษา ${overviewYear}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter('ALL');
+                        setTab('works');
+                      }}
+                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+                    >
+                      จัดการผลงานทั้งหมด
+                    </button>
+                  </div>
+
+                  {topScopedWorks.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400 flex-1 flex items-center justify-center">
+                      ยังไม่มีผลงานในปีการศึกษาที่เลือก
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-white/10">
+                      {topScopedWorks.map((w, idx) => {
+                        const votes = getScopedWorkVotes(w);
+                        const share = scopedValidVotes.length > 0 ? (votes / scopedValidVotes.length) * 100 : 0;
+                        return (
+                          <div
+                            key={`top-${w.workId}`}
+                            className="p-4 px-5 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-white/[0.02]"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <span
+                                className={`tabular-nums text-base font-bold w-7 shrink-0 ${
+                                  idx === 0
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : idx === 1
+                                    ? 'text-slate-500 dark:text-slate-300'
+                                    : idx === 2
+                                    ? 'text-orange-600 dark:text-orange-400'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                #{idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                  {w.workTitle}
+                                </div>
+                                <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                  {w.studentName} · {w.classLevel} / {w.room} · ปี {w.academicYear} ·{' '}
+                                  <span
+                                    className={
+                                      w.status === 'Approved'
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : w.status === 'Pending'
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-rose-600 dark:text-rose-400'
+                                    }
+                                  >
+                                    {w.status}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 tabular-nums">
+                              <div className="text-sm font-bold text-blue-600 dark:text-blue-400">
+                                {votes.toLocaleString()} โหวต
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400">
+                                {share.toFixed(1)}%
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Tab 1: Works Management */}
           {tab === 'works' && (
             <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 md:p-6 space-y-5 shadow-sm dark:shadow-none">
