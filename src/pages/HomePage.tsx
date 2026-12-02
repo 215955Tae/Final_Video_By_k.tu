@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Film,
   Pause,
@@ -38,12 +40,29 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [sliderPaused, setSliderPaused] = useState(false);
   const [featuredImgError, setFeaturedImgError] = useState(false);
-  const [heroImgError, setHeroImgError] = useState(false);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [failedHeroIds, setFailedHeroIds] = useState<Record<string, boolean>>({});
 
-  const heroChampion = data?.yearlyTop10?.[0] || null;
+  const heroWorksPool =
+    data?.heroWorks && data.heroWorks.length > 0
+      ? data.heroWorks
+      : data?.yearlyTop10 || [];
+  const validHeroSlides = heroWorksPool.filter(
+    (w) => Boolean(w.thumbnailUrl) && !failedHeroIds[w.workId]
+  );
+
   useEffect(() => {
-    setHeroImgError(false);
-  }, [heroChampion?.workId, heroChampion?.thumbnailUrl]);
+    setHeroSlideIdx((prev) => (validHeroSlides.length > 0 ? prev % validHeroSlides.length : 0));
+  }, [validHeroSlides.length]);
+
+  useEffect(() => {
+    if (validHeroSlides.length <= 1 || heroPaused) return;
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % validHeroSlides.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [validHeroSlides.length, heroPaused]);
 
   if (loading && !data) {
     return (
@@ -109,8 +128,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   }
 
   const { stats, settings, featuredWork, weeklyPopularWorks, popularWorks, latestWorks, yearlyTop10 } = data;
-  const heroChampionWork = yearlyTop10[0] || null;
-  const hasHeroChampionImage = Boolean(heroChampionWork?.thumbnailUrl && !heroImgError);
+  const activeHeroWork =
+    validHeroSlides.length > 0 ? validHeroSlides[heroSlideIdx % validHeroSlides.length] : null;
   const weeklyWorks =
     weeklyPopularWorks && weeklyPopularWorks.length > 0 ? weeklyPopularWorks : popularWorks;
   const top10Cards = (
@@ -165,21 +184,27 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 dark:bg-[#0D1426] h-[280px] sm:h-[340px] lg:h-[390px] shadow-sm dark:shadow-none">
-          {heroChampionWork && hasHeroChampionImage ? (
+        <div
+          className="lg:col-span-6 group relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 dark:bg-[#0D1426] h-[280px] sm:h-[340px] lg:h-[390px] shadow-sm dark:shadow-none"
+          onMouseEnter={() => setHeroPaused(true)}
+          onMouseLeave={() => setHeroPaused(false)}
+        >
+          {activeHeroWork ? (
             <button
               type="button"
-              onClick={() => onWatch(heroChampionWork)}
+              onClick={() => onWatch(activeHeroWork)}
               className="w-full h-full block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              aria-label={`รับชมผลงานอันดับ 1 ปีการศึกษา ${heroChampionWork.academicYear}: ${heroChampionWork.workTitle}`}
+              aria-label={`รับชมผลงาน ${activeHeroWork.workTitle}`}
             >
               <img
-                key={heroChampionWork.thumbnailUrl}
-                src={heroChampionWork.thumbnailUrl}
-                alt={`ภาพปกผลงานอันดับ 1 ประจำปีการศึกษา ${heroChampionWork.academicYear}: ${heroChampionWork.workTitle}`}
+                key={activeHeroWork.workId}
+                src={activeHeroWork.thumbnailUrl}
+                alt={`ภาพปกผลงาน: ${activeHeroWork.workTitle}`}
                 referrerPolicy="no-referrer"
-                onError={() => setHeroImgError(true)}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                onError={() =>
+                  setFailedHeroIds((prev) => ({ ...prev, [activeHeroWork.workId]: true }))
+                }
+                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
               <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10 pointer-events-none">
                 <span className="w-14 h-14 rounded-full bg-blue-600/90 text-white flex items-center justify-center shadow-xl">
@@ -198,30 +223,52 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060914]/90 via-[#060914]/25 to-transparent" />
 
-          {heroChampionWork && (
-            <div className="pointer-events-none absolute top-4 left-4 z-10 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-slate-950 shadow-lg flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 shrink-0" />
-              <span className="font-display text-xs font-bold leading-none tabular-nums">
-                อันดับ 1 · ปีการศึกษา {heroChampionWork.academicYear}
-              </span>
+          {activeHeroWork && validHeroSlides.length > 1 && (
+            <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setHeroSlideIdx(
+                    (prev) => (prev - 1 + validHeroSlides.length) % validHeroSlides.length
+                  )
+                }
+                aria-label="ภาพปกก่อนหน้า"
+                className="w-9 h-9 rounded-lg bg-black/50 hover:bg-black/75 backdrop-blur-sm text-white flex items-center justify-center transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setHeroSlideIdx((prev) => (prev + 1) % validHeroSlides.length)
+                }
+                aria-label="ภาพปกถัดไป"
+                className="w-9 h-9 rounded-lg bg-black/50 hover:bg-black/75 backdrop-blur-sm text-white flex items-center justify-center transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           )}
 
           <div className="absolute bottom-5 left-5 right-5 z-10 flex items-end justify-between gap-4">
-            {heroChampionWork ? (
+            {activeHeroWork ? (
               <div className="min-w-0">
-                <p className="text-xs text-amber-300 font-medium tabular-nums">
-                  คะแนนสูงสุดประจำปี · {heroChampionWork.voteCount.toLocaleString()} โหวต
+                <p className="text-xs text-blue-300 font-medium tabular-nums">
+                  ผลงานปีการศึกษา {activeHeroWork.academicYear} ·{' '}
+                  {activeHeroWork.voteCount.toLocaleString()} โหวต
+                  {validHeroSlides.length > 1
+                    ? ` · ${(heroSlideIdx % validHeroSlides.length) + 1} / ${validHeroSlides.length}`
+                    : ''}
                 </p>
                 <button
                   type="button"
-                  onClick={() => onWatch(heroChampionWork)}
+                  onClick={() => onWatch(activeHeroWork)}
                   className="text-left text-base sm:text-lg font-bold text-white hover:text-blue-300 hover:underline underline-offset-4 mt-0.5 line-clamp-1 transition-colors"
                 >
-                  {heroChampionWork.workTitle}
+                  {activeHeroWork.workTitle}
                 </button>
                 <p className="text-xs text-slate-300 truncate mt-0.5">
-                  {heroChampionWork.studentName} · {heroChampionWork.classLevel} / {heroChampionWork.room}
+                  {activeHeroWork.studentName} · {activeHeroWork.classLevel} / {activeHeroWork.room}
                 </p>
               </div>
             ) : (

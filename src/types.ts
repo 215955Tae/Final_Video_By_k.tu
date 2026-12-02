@@ -79,6 +79,7 @@ export interface DashboardResponse {
   popularWorks: PublicWork[];
   latestWorks: PublicWork[];
   yearlyTop10: PublicWork[];
+  heroWorks?: PublicWork[];
   top10Works?: PublicWork[];
 }
 

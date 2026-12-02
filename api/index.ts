@@ -904,6 +904,11 @@ export function createShowcaseApp() {
       .slice(0, 4)
       .map(toPublicWork);
 
+    const heroWorks = approved
+      .filter((w) => w.academicYear === currentYear)
+      .sort((a, b) => b.submitDate.localeCompare(a.submitDate) || b.voteCount - a.voteCount)
+      .map(toPublicWork);
+
     const yearlyTop10 = approved
       .filter((w) => w.academicYear === currentYear)
       .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
@@ -932,6 +937,7 @@ export function createShowcaseApp() {
       popularWorks,
       latestWorks,
       yearlyTop10,
+      heroWorks,
       top10Works,
     });
   });
