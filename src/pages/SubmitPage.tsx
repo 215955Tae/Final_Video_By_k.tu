@@ -1190,10 +1190,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   if (settings && !settings.submitOpen) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-14">
-        <div className="bg-[#0D1426] border border-amber-500/30 rounded-2xl p-8 text-center space-y-3">
-          <AlertCircle className="w-10 h-10 text-amber-400 mx-auto" />
-          <h1 className="text-2xl font-bold text-white">ระบบปิดรับการส่งผลงานชั่วคราว</h1>
-          <p className="text-sm text-slate-400">
+        <div className="bg-white dark:bg-[#0D1426] border border-amber-300 dark:border-amber-500/30 rounded-2xl p-8 text-center space-y-3 shadow-sm dark:shadow-none">
+          <AlertCircle className="w-10 h-10 text-amber-500 dark:text-amber-400 mx-auto" />
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">ระบบปิดรับการส่งผลงานชั่วคราว</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             ผู้ดูแลระบบได้ปิดการรับผลงานในขณะนี้ กรุณาติดต่อครูผู้รับผิดชอบกิจกรรม
           </p>
         </div>
@@ -1204,27 +1204,27 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   return (
     <div className="max-w-4xl mx-auto px-4 md:px-8 py-10 space-y-8">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-bold text-white">ส่งผลงานวิดีโอนักเรียน</h1>
-        <p className="text-sm text-slate-400">
-          รองรับไฟล์วิดีโอ .MP4 ขนาดไม่เกิน <span className="tabular-nums text-slate-200">{maxMB} MB</span>{' '}
+        <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">ส่งผลงานวิดีโอนักเรียน</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          รองรับไฟล์วิดีโอ .MP4 ขนาดไม่เกิน <span className="tabular-nums font-semibold text-slate-900 dark:text-slate-200">{maxMB} MB</span>{' '}
           ระบบจะสร้างรหัสผลงานอัตโนมัติและจัดเก็บไฟล์แยกตามปีการศึกษาและห้องเรียน
         </p>
       </div>
 
       {submittedWork && (
-        <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-6 space-y-3">
+        <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/40 rounded-2xl p-6 space-y-3">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-white">ส่งผลงานสำเร็จแล้ว!</h2>
-              <p className="text-sm text-emerald-200">
+              <h2 className="text-lg font-bold text-emerald-950 dark:text-white">ส่งผลงานสำเร็จแล้ว!</h2>
+              <p className="text-sm text-emerald-800 dark:text-emerald-200">
                 รหัสผลงานของคุณคือ{' '}
-                <span className="font-mono-tabular font-semibold bg-emerald-500/20 px-2 py-0.5 rounded">
+                <span className="font-mono-tabular font-semibold bg-emerald-200/70 dark:bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 px-2 py-0.5 rounded">
                   {submittedWork.workId}
                 </span>{' '}
                 (สถานะปัจจุบัน: รอผู้ดูแลระบบอนุมัติ)
               </p>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-emerald-700 dark:text-slate-300">
                 จัดเก็บที่: {submittedWork.driveFolderPath}
               </p>
             </div>
@@ -1234,11 +1234,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
       <form
         onSubmit={handleSubmit}
-        className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 md:p-8 space-y-6"
+        className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-6 md:p-8 space-y-6 shadow-sm dark:shadow-none"
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
-            <label htmlFor="sub-name" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-name" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               1. ชื่อ-นามสกุลผู้ส่ง *
             </label>
             <input
@@ -1248,12 +1248,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
               placeholder="เช่น ธนกฤต วัฒนากูล"
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
             />
           </div>
 
           <div>
-            <label htmlFor="sub-sid" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-sid" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               2. รหัสนักเรียน *
             </label>
             <input
@@ -1263,10 +1263,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
               placeholder="กรอกรหัส 5 หลัก ตั้งแต่ 10000 – 50000"
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
             />
             {settings?.requireStudentVerification && (
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 รองรับรหัสนักเรียน 5 หลัก ตั้งแต่ 10000 ถึง 50000 ทั้งหมด (และรายชื่อที่เพิ่มในหน้า Admin)
               </p>
             )}
@@ -1275,14 +1275,14 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <div>
-            <label htmlFor="sub-class" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-class" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               3. ระดับชั้น (ม.1–ม.6) *
             </label>
             <select
               id="sub-class"
               value={classLevel}
               onChange={(e) => setClassLevel(e.target.value as ClassLevel)}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-blue-500"
             >
               {CLASSES.map((c) => (
                 <option key={c} value={c}>
@@ -1293,7 +1293,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           </div>
 
           <div>
-            <label htmlFor="sub-room" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-room" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               4. ห้องเรียน *
             </label>
             <input
@@ -1303,12 +1303,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               value={room}
               onChange={(e) => setRoom(e.target.value)}
               placeholder="เช่น M3.1, M6.2"
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
             />
           </div>
 
           <div>
-            <label htmlFor="sub-year" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-year" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               5. ปีการศึกษา *
             </label>
             <input
@@ -1318,20 +1318,20 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               value={academicYear}
               onChange={(e) => setAcademicYear(e.target.value)}
               placeholder="เช่น 2569"
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
             />
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-3 text-xs text-slate-300">
-          <FolderTree className="w-4 h-4 text-blue-400 shrink-0" />
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+          <FolderTree className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
           <span className="font-mono-tabular truncate">
             โครงสร้างปลายทาง: Activities / 1. ผลงานปี {academicYear || '2569'} / 2. ห้องเรียน {room || 'M3.1'}
           </span>
         </div>
 
         <div>
-          <label htmlFor="sub-title" className="block text-sm font-medium text-slate-200 mb-1.5">
+          <label htmlFor="sub-title" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             6. ชื่อผลงาน *
           </label>
           <input
@@ -1341,12 +1341,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             value={workTitle}
             onChange={(e) => setWorkTitle(e.target.value)}
             placeholder="ระบุชื่อผลงานวิดีโอของคุณ"
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
           />
         </div>
 
         <div>
-          <label htmlFor="sub-desc" className="block text-sm font-medium text-slate-200 mb-1.5">
+          <label htmlFor="sub-desc" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             7. คำอธิบายผลงาน *
           </label>
           <textarea
@@ -1356,12 +1356,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="เล่าเรื่องย่อ แนวคิด หรือแรงบันดาลใจในการสร้างสรรค์วิดีโอนี้"
-            className="w-full px-4 py-3 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+            className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
           />
         </div>
 
         <div>
-          <label htmlFor="sub-members" className="block text-sm font-medium text-slate-200 mb-1.5">
+          <label htmlFor="sub-members" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             8. ชื่อสมาชิกในกลุ่ม (กรณีเป็นงานกลุ่ม)
           </label>
           <input
@@ -1370,31 +1370,31 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             value={members}
             onChange={(e) => setMembers(e.target.value)}
             placeholder="ระบุชื่อสมาชิกเพิ่มเติม (คั่นด้วยเครื่องหมายจุลภาค)"
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
-            <label htmlFor="sub-video" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-video" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               9. อัปโหลดไฟล์วิดีโอ (.MP4 สูงสุด {maxMB} MB) *
             </label>
             <label
               htmlFor="sub-video"
-              className="flex flex-col items-center justify-center gap-2 min-h-[136px] p-4 rounded-xl border border-dashed border-white/20 bg-[#070B16] hover:border-blue-500/60 cursor-pointer transition-colors text-center"
+              className="flex flex-col items-center justify-center gap-2 min-h-[136px] p-4 rounded-xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50 dark:bg-[#070B16] hover:border-blue-500/60 cursor-pointer transition-colors text-center"
             >
-              <FileVideo className="w-7 h-7 text-blue-400" />
+              <FileVideo className="w-7 h-7 text-blue-600 dark:text-blue-400" />
               {videoFile ? (
                 <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-white break-all">{videoFile.name}</p>
-                  <p className="text-xs text-slate-400 tabular-nums">
+                  <p className="text-xs font-medium text-slate-900 dark:text-white break-all">{videoFile.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     {(videoFile.size / 1024 / 1024).toFixed(2)} MB
                   </p>
                 </div>
               ) : (
                 <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-slate-200">คลิกเพื่อเลือกไฟล์ .MP4</p>
-                  <p className="text-xs text-slate-500">ไม่เกิน {maxMB} MB</p>
+                  <p className="text-xs font-medium text-slate-700 dark:text-slate-200">คลิกเพื่อเลือกไฟล์ .MP4</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-500">ไม่เกิน {maxMB} MB</p>
                 </div>
               )}
               <input
@@ -1408,12 +1408,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           </div>
 
           <div>
-            <label htmlFor="sub-thumb" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <label htmlFor="sub-thumb" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
               10. ภาพหน้าปกผลงาน (ถ้ามี)
             </label>
             <label
               htmlFor="sub-thumb"
-              className="flex flex-col items-center justify-center gap-2 min-h-[136px] p-4 rounded-xl border border-dashed border-white/20 bg-[#070B16] hover:border-blue-500/60 cursor-pointer transition-colors text-center overflow-hidden relative"
+              className="flex flex-col items-center justify-center gap-2 min-h-[136px] p-4 rounded-xl border border-dashed border-slate-300 dark:border-white/20 bg-slate-50 dark:bg-[#070B16] hover:border-blue-500/60 cursor-pointer transition-colors text-center overflow-hidden relative"
             >
               {thumbPreview ? (
                 <img
@@ -1423,10 +1423,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                 />
               ) : (
                 <>
-                  <ImageIcon className="w-7 h-7 text-violet-400" />
+                  <ImageIcon className="w-7 h-7 text-violet-600 dark:text-violet-400" />
                   <div className="space-y-0.5">
-                    <p className="text-xs font-medium text-slate-200">เลือกภาพหน้าปก (JPG / PNG)</p>
-                    <p className="text-xs text-slate-500">แนะนำสัดส่วน 4:3 หรือ 16:9</p>
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-200">เลือกภาพหน้าปก (JPG / PNG)</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-500">แนะนำสัดส่วน 4:3 หรือ 16:9</p>
                   </div>
                 </>
               )}
@@ -1443,11 +1443,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
         {uploading && (
           <div className="space-y-2">
-            <div className="flex justify-between text-xs text-blue-300">
+            <div className="flex justify-between text-xs text-blue-600 dark:text-blue-300">
               <span>{uploadStageText || 'กำลังอัปโหลดไฟล์วิดีโอเข้าสู่ระบบ...'}</span>
               <span className="tabular-nums">{uploadProgress}%</span>
             </div>
-            <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-blue-500 to-violet-500 transition-all duration-150"
                 style={{ width: `${uploadProgress}%` }}
@@ -1457,7 +1457,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         )}
 
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-sm text-rose-200 space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-sm text-rose-800 dark:text-rose-200 space-y-2.5">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
@@ -1468,7 +1468,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                   href={typeof window !== 'undefined' ? window.location.href : '/'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center px-3.5 py-2 rounded-lg bg-white text-slate-900 text-xs font-semibold hover:bg-slate-200"
+                  className="inline-flex items-center px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:bg-slate-800 dark:hover:bg-slate-200"
                 >
                   เปิดหน้าเว็บในแท็บใหม่เพื่อส่งผลงาน
                 </a>

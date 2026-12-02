@@ -511,15 +511,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const isFirstRun = authStatus && !authStatus.configuredByEnv && !authStatus.hasClaimedPassword;
     return (
       <div className="max-w-md mx-auto px-4 py-16">
-        <div className="bg-[#0D1426] border border-white/15 rounded-2xl p-7 space-y-6">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/15 rounded-2xl p-7 space-y-6 shadow-sm dark:shadow-none">
           <div className="space-y-2">
-            <div className="w-11 h-11 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-600/15 border border-blue-200 dark:border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
               <Lock className="w-5 h-5" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-white">
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
               {isFirstRun ? 'ตั้งรหัสผ่านผู้ดูแลระบบครั้งแรก' : 'เข้าสู่ระบบผู้ดูแลระบบ'}
             </h1>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               {isFirstRun
                 ? 'กำหนดรหัสผ่านสำหรับครูผู้ดูแลกิจกรรม (อย่างน้อย 6 ตัวอักษร) เพื่อจัดการผลงานและตั้งค่า Google Apps Script'
                 : 'สำหรับครูและผู้ดูแลระบบ เพื่ออนุมัติผลงาน จัดการรายชื่อนักเรียน และตรวจสอบผลโหวต'}
@@ -528,7 +528,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             <div>
-              <label htmlFor="admin-pass-input" className="block text-sm font-medium text-slate-200 mb-1.5">
+              <label htmlFor="admin-pass-input" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
                 รหัสผ่านผู้ดูแลระบบ
               </label>
               <input
@@ -539,7 +539,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="กรอกรหัสผ่าน..."
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm focus:outline-none focus:border-blue-500"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm focus:outline-none focus:border-blue-500"
               />
             </div>
 
@@ -569,15 +569,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-10 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold text-white">ระบบผู้ดูแล (Admin Panel)</h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">ระบบผู้ดูแล (Admin Panel)</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             อนุมัติผลงาน ตรวจสอบการโหวต จัดการรายชื่อนักเรียน และส่งออกโค้ด Google Apps Script
           </p>
         </div>
         <button
           type="button"
           onClick={() => onSetToken(null)}
-          className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-2 self-start sm:self-auto"
+          className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-2 self-start sm:self-auto shadow-sm dark:shadow-none"
         >
           <LogOut className="w-4 h-4" />
           <span>ออกจากระบบ</span>
@@ -587,31 +587,31 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       {/* Admin Stats */}
       {overview && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
-            <p className="text-xs text-slate-400">ผลงานทั้งหมด</p>
-            <p className="text-2xl font-bold tabular-nums text-white mt-1">{overview.stats.totalWorks}</p>
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
+            <p className="text-xs text-slate-500 dark:text-slate-400">ผลงานทั้งหมด</p>
+            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white mt-1">{overview.stats.totalWorks}</p>
           </div>
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
-            <p className="text-xs text-slate-400">รออนุมัติ</p>
-            <p className="text-2xl font-bold tabular-nums text-amber-400 mt-1">{overview.stats.pendingWorks}</p>
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
+            <p className="text-xs text-slate-500 dark:text-slate-400">รออนุมัติ</p>
+            <p className="text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-1">{overview.stats.pendingWorks}</p>
           </div>
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
-            <p className="text-xs text-slate-400">อนุมัติแล้ว</p>
-            <p className="text-2xl font-bold tabular-nums text-emerald-400 mt-1">{overview.stats.approvedWorks}</p>
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
+            <p className="text-xs text-slate-500 dark:text-slate-400">อนุมัติแล้ว</p>
+            <p className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">{overview.stats.approvedWorks}</p>
           </div>
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
-            <p className="text-xs text-slate-400">รายชื่อนักเรียน</p>
-            <p className="text-2xl font-bold tabular-nums text-white mt-1">{overview.stats.totalStudents}</p>
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
+            <p className="text-xs text-slate-500 dark:text-slate-400">รายชื่อนักเรียน</p>
+            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white mt-1">{overview.stats.totalStudents}</p>
           </div>
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-4">
-            <p className="text-xs text-slate-400">คะแนนโหวตรวม</p>
-            <p className="text-2xl font-bold tabular-nums text-blue-400 mt-1">{overview.stats.totalVotes}</p>
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
+            <p className="text-xs text-slate-500 dark:text-slate-400">คะแนนโหวตรวม</p>
+            <p className="text-2xl font-bold tabular-nums text-blue-600 dark:text-blue-400 mt-1">{overview.stats.totalVotes}</p>
           </div>
         </div>
       )}
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-[#0D1426] border border-white/10 rounded-xl w-fit">
+      <div className="flex flex-wrap gap-2 p-1.5 bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-xl w-fit shadow-sm dark:shadow-none">
         {[
           { key: 'works' as AdminTab, label: 'จัดการผลงาน' },
           { key: 'students' as AdminTab, label: 'รายชื่อนักเรียน' },
@@ -626,7 +626,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
               tab === item.key
                 ? 'bg-blue-600 text-white'
-                : 'text-slate-400 hover:text-white'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {item.label}
@@ -635,14 +635,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       </div>
 
       {loadingOverview && !overview ? (
-        <div className="h-64 bg-[#0D1426] rounded-2xl animate-pulse" />
+        <div className="h-64 bg-slate-200 dark:bg-[#0D1426] rounded-2xl animate-pulse" />
       ) : (
         <>
           {/* Tab 1: Works Management */}
           {tab === 'works' && (
-            <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5 md:p-6 space-y-5">
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 md:p-6 space-y-5 shadow-sm dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-lg font-bold text-white">รายการผลงานทั้งหมด</h2>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">รายการผลงานทั้งหมด</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   {(overview?.works.length || 0) > 0 && (
                     <div className="flex items-center gap-1.5 mr-2">
@@ -650,7 +650,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmClearAllWorks(true)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 flex items-center gap-1.5 transition-colors"
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 flex items-center gap-1.5 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>ล้างผลงานทั้งหมด</span>
@@ -669,7 +669,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             type="button"
                             disabled={clearingAllWorks}
                             onClick={() => setConfirmClearAllWorks(false)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition-colors"
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
                           >
                             ยกเลิก
                           </button>
@@ -685,8 +685,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         onClick={() => setStatusFilter(st)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                           statusFilter === st
-                            ? 'bg-white/15 text-white'
-                            : 'bg-white/[0.03] text-slate-400 hover:text-white'
+                            ? 'bg-slate-900 text-white dark:bg-white/15 dark:text-white'
+                            : 'bg-slate-100 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {st === 'ALL' ? 'ทั้งหมด' : st === 'Pending' ? 'รออนุมัติ' : st === 'Approved' ? 'อนุมัติแล้ว' : 'ปฏิเสธ'}
@@ -696,12 +696,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
               </div>
 
-              <div className="overflow-x-auto border border-white/10 rounded-xl">
+              <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
                 {filteredWorks.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">ไม่มีรายการผลงานในหมวดนี้</p>
+                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">ไม่มีรายการผลงานในหมวดนี้</p>
                 ) : (
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-white/10 bg-[#070B16] text-xs text-slate-400 whitespace-nowrap">
+                    <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#070B16] text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       <tr>
                         <th className="py-3 px-4">รหัสผลงาน</th>
                         <th className="py-3 px-4">ชื่อผลงาน</th>
@@ -713,40 +713,40 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <th className="py-3 px-4 text-right">จัดการ</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/10">
+                    <tbody className="divide-y divide-slate-200 dark:divide-white/10">
                       {filteredWorks.map((w) => (
-                        <tr key={w.workId} className="hover:bg-white/[0.02]">
-                          <td className="py-3 px-4 font-mono-tabular text-xs text-blue-400 whitespace-nowrap">
+                        <tr key={w.workId} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                          <td className="py-3 px-4 font-mono-tabular text-xs text-blue-600 dark:text-blue-400 whitespace-nowrap">
                             {w.workId}
                           </td>
-                          <td className="py-3 px-4 text-white font-medium max-w-[240px]">
+                          <td className="py-3 px-4 text-slate-900 dark:text-white font-medium max-w-[240px]">
                             <div className="truncate" title={w.workTitle}>{w.workTitle}</div>
-                            <div className="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-500 truncate flex items-center gap-1 mt-0.5">
                               <FolderOpen className="w-3 h-3 shrink-0" />
                               <span className="truncate">{w.driveFolderPath}</span>
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+                          <td className="py-3 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {w.studentName}{' '}
-                            <span className="font-mono-tabular text-xs text-slate-500">({w.studentId})</span>
+                            <span className="font-mono-tabular text-xs text-slate-500 dark:text-slate-500">({w.studentId})</span>
                           </td>
-                          <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+                          <td className="py-3 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {w.classLevel} / {w.room}
                           </td>
-                          <td className="py-3 px-4 tabular-nums text-slate-300 whitespace-nowrap">
+                          <td className="py-3 px-4 tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {w.academicYear}
                           </td>
-                          <td className="py-3 px-4 tabular-nums text-right font-semibold text-white whitespace-nowrap">
+                          <td className="py-3 px-4 tabular-nums text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                             {w.voteCount}
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
                             <span
                               className={`text-xs font-medium ${
                                 w.status === 'Approved'
-                                  ? 'text-emerald-400'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
                                   : w.status === 'Pending'
-                                  ? 'text-amber-400'
-                                  : 'text-rose-400'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-rose-600 dark:text-rose-400'
                               }`}
                             >
                               {w.status}
@@ -759,7 +759,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 disabled={updatingWorkId === w.workId}
                                 onClick={() => handleUpdateStatus(w.workId, 'Approved')}
                                 title="อนุมัติ"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 dark:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>{updatingWorkId === w.workId ? 'กำลังบันทึก...' : 'อนุมัติ'}</span>
@@ -769,7 +769,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 disabled={updatingWorkId === w.workId}
                                 onClick={() => handleUpdateStatus(w.workId, 'Rejected')}
                                 title="ปฏิเสธ"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600/15 text-amber-300 border border-amber-500/30 hover:bg-amber-600/25 disabled:opacity-50 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-600/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-600/25 disabled:opacity-50 flex items-center gap-1"
                               >
                                 <X className="w-3.5 h-3.5" />
                                 <span>ปฏิเสธ</span>
@@ -778,7 +778,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 type="button"
                                 onClick={() => setEditingWork({ ...w })}
                                 title="แก้ไข"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-white/5 text-slate-200 border border-white/10 hover:bg-white/10 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 hover:bg-slate-200/70 dark:hover:bg-white/10 flex items-center gap-1"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
@@ -786,7 +786,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                                 type="button"
                                 onClick={() => handleDeleteWork(w.workId)}
                                 title="ลบ"
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-600/15 text-rose-300 border border-rose-500/30 hover:bg-rose-600/25 flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 dark:bg-rose-600/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-600/25 flex items-center gap-1"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -804,16 +804,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           {/* Tab 2: Student Roster */}
           {tab === 'students' && overview && (
             <div className="space-y-6">
-              <div className="p-4 rounded-xl bg-blue-950/30 border border-blue-500/30 text-sm text-blue-100">
-                ระบบเปิดสิทธิ์ให้รหัสนักเรียน 5 หลัก ตั้งแต่ <span className="font-mono-tabular font-semibold text-white">10000</span> ถึง{' '}
-                <span className="font-mono-tabular font-semibold text-white">50000</span> สามารถกรอกส่งผลงานและโหวตได้ทั้งหมดโดยอัตโนมัติ (สามารถเพิ่มรายชื่อพิเศษหรือระงับสิทธิ์เฉพาะรหัสได้ด้านล่าง)
+              <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-500/30 text-sm text-blue-900 dark:text-blue-100">
+                ระบบเปิดสิทธิ์ให้รหัสนักเรียน 5 หลัก ตั้งแต่ <span className="font-mono-tabular font-semibold text-slate-900 dark:text-white">10000</span> ถึง{' '}
+                <span className="font-mono-tabular font-semibold text-slate-900 dark:text-white">50000</span> สามารถกรอกส่งผลงานและโหวตได้ทั้งหมดโดยอัตโนมัติ (สามารถเพิ่มรายชื่อพิเศษหรือระงับสิทธิ์เฉพาะรหัสได้ด้านล่าง)
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <form
                   onSubmit={handleAddStudent}
-                  className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-4"
+                  className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-sm dark:shadow-none"
                 >
-                  <h2 className="text-lg font-bold text-white">เพิ่ม/อัปเดตรายชื่อนักเรียน</h2>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">เพิ่ม/อัปเดตรายชื่อนักเรียน</h2>
                   <div className="grid grid-cols-2 gap-3">
                     <input
                       type="text"
@@ -821,7 +821,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       value={newSid}
                       onChange={(e) => setNewSid(e.target.value)}
                       placeholder="รหัสนักเรียน (เช่น 69011)"
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm"
                     />
                     <input
                       type="text"
@@ -829,12 +829,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       value={newSname}
                       onChange={(e) => setNewSname(e.target.value)}
                       placeholder="ชื่อ-นามสกุล"
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm"
                     />
                     <select
                       value={newSclass}
                       onChange={(e) => setNewSclass(e.target.value as ClassLevel)}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                     >
                       {['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'].map((c) => (
                         <option key={c} value={c}>
@@ -848,7 +848,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       value={newSroom}
                       onChange={(e) => setNewSroom(e.target.value)}
                       placeholder="ห้อง (เช่น M3.1)"
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm"
                     />
                     <input
                       type="text"
@@ -856,7 +856,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       value={newSyear}
                       onChange={(e) => setNewSyear(e.target.value)}
                       placeholder="ปีการศึกษา"
-                      className="col-span-2 min-h-[44px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                      className="col-span-2 min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm"
                     />
                   </div>
                   <button
@@ -868,9 +868,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </button>
                 </form>
 
-                <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-4">
-                  <h2 className="text-lg font-bold text-white">นำเข้าข้อมูลแบบกลุ่ม (CSV)</h2>
-                  <p className="text-xs text-slate-400">
+                <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-sm dark:shadow-none">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">นำเข้าข้อมูลแบบกลุ่ม (CSV)</h2>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     รูปแบบ: รหัสนักเรียน,ชื่อ-นามสกุล,ระดับชั้น,ห้องเรียน,ปีการศึกษา (1 บรรทัดต่อ 1 คน)
                   </p>
                   <textarea
@@ -878,12 +878,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     value={csvText}
                     onChange={(e) => setCsvText(e.target.value)}
                     placeholder="69012,สมชาย ใจดี,ม.4,M4.1,2569"
-                    className="w-full p-3 rounded-xl bg-[#070B16] border border-white/15 text-white text-xs font-mono-tabular"
+                    className="w-full p-3 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-mono-tabular"
                   />
                   <button
                     type="button"
                     onClick={handleCsvImport}
-                    className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold text-white bg-white/10 hover:bg-white/15 flex items-center gap-2"
+                    className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold text-slate-700 dark:text-white bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 border border-slate-200 dark:border-transparent flex items-center gap-2"
                   >
                     <Upload className="w-4 h-4" />
                     <span>นำเข้ารายชื่อ</span>
@@ -891,9 +891,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#0D1426] border border-white/10 rounded-2xl overflow-x-auto">
+              <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-x-auto shadow-sm dark:shadow-none">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-white/10 text-xs text-slate-400">
+                  <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-transparent text-xs text-slate-500 dark:text-slate-400">
                     <tr>
                       <th className="py-3.5 px-5">รหัสนักเรียน</th>
                       <th className="py-3.5 px-5">ชื่อ-นามสกุล</th>
@@ -903,21 +903,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       <th className="py-3.5 px-5 text-right">จัดการ</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/10">
+                  <tbody className="divide-y divide-slate-200 dark:divide-white/10">
                     {overview.students.map((s) => (
-                      <tr key={`${s.studentId}-${s.academicYear}`} className="hover:bg-white/[0.02]">
-                        <td className="py-3 px-5 font-mono-tabular text-blue-400">{s.studentId}</td>
-                        <td className="py-3 px-5 text-white">{s.studentName}</td>
-                        <td className="py-3 px-5 text-slate-300">
+                      <tr key={`${s.studentId}-${s.academicYear}`} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                        <td className="py-3 px-5 font-mono-tabular text-blue-600 dark:text-blue-400">{s.studentId}</td>
+                        <td className="py-3 px-5 text-slate-900 dark:text-white">{s.studentName}</td>
+                        <td className="py-3 px-5 text-slate-700 dark:text-slate-300">
                           {s.classLevel} / {s.room}
                         </td>
-                        <td className="py-3 px-5 tabular-nums text-slate-300">{s.academicYear}</td>
+                        <td className="py-3 px-5 tabular-nums text-slate-700 dark:text-slate-300">{s.academicYear}</td>
                         <td className="py-3 px-5">
                           <button
                             type="button"
                             onClick={() => handleToggleStudent(s)}
                             className={`text-xs font-medium ${
-                              s.activeStatus === 'Active' ? 'text-emerald-400' : 'text-rose-400'
+                              s.activeStatus === 'Active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
                             {s.activeStatus}
@@ -927,7 +927,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteStudent(s)}
-                            className="text-xs text-rose-400 hover:text-rose-300"
+                            className="text-xs text-rose-600 dark:text-rose-400 hover:text-rose-500 dark:hover:text-rose-300"
                           >
                             ลบ
                           </button>
@@ -942,9 +942,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
           {/* Tab 3: Vote Audit Logs */}
           {tab === 'votes' && overview && (
-            <div className="bg-[#0D1426] border border-white/10 rounded-2xl overflow-x-auto">
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-x-auto shadow-sm dark:shadow-none">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/10 text-xs text-slate-400">
+                <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-transparent text-xs text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="py-3.5 px-5">Vote ID</th>
                     <th className="py-3.5 px-5">รหัสนักเรียนผู้โหวต</th>
@@ -954,17 +954,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <th className="py-3.5 px-5">สถานะ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10">
+                <tbody className="divide-y divide-slate-200 dark:divide-white/10">
                   {overview.votes.map((v) => (
-                    <tr key={v.voteId} className="hover:bg-white/[0.02]">
-                      <td className="py-3 px-5 font-mono-tabular text-xs text-slate-300">{v.voteId}</td>
-                      <td className="py-3 px-5 font-mono-tabular text-blue-400">{v.studentId}</td>
-                      <td className="py-3 px-5 font-mono-tabular text-white">{v.workId}</td>
-                      <td className="py-3 px-5 tabular-nums text-slate-300">{v.academicYear}</td>
-                      <td className="py-3 px-5 tabular-nums text-xs text-slate-400">
+                    <tr key={v.voteId} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                      <td className="py-3 px-5 font-mono-tabular text-xs text-slate-600 dark:text-slate-300">{v.voteId}</td>
+                      <td className="py-3 px-5 font-mono-tabular text-blue-600 dark:text-blue-400">{v.studentId}</td>
+                      <td className="py-3 px-5 font-mono-tabular text-slate-900 dark:text-white">{v.workId}</td>
+                      <td className="py-3 px-5 tabular-nums text-slate-700 dark:text-slate-300">{v.academicYear}</td>
+                      <td className="py-3 px-5 tabular-nums text-xs text-slate-500 dark:text-slate-400">
                         {new Date(v.voteDate).toLocaleString('th-TH')}
                       </td>
-                      <td className="py-3 px-5 text-xs text-emerald-400">{v.voteStatus}</td>
+                      <td className="py-3 px-5 text-xs text-emerald-600 dark:text-emerald-400">{v.voteStatus}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -976,33 +976,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           {tab === 'settings' && settingsForm && (
             <form
               onSubmit={handleSaveSettings}
-              className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 md:p-8 space-y-6"
+              className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-6 md:p-8 space-y-6 shadow-sm dark:shadow-none"
             >
-              <h2 className="text-xl font-bold text-white">ตั้งค่าระบบ (SETTINGS Sheet)</h2>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">ตั้งค่าระบบ (SETTINGS Sheet)</h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">ชื่อเว็บไซต์</label>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">ชื่อเว็บไซต์</label>
                   <input
                     type="text"
                     value={settingsForm.siteName}
                     onChange={(e) => setSettingsForm({ ...settingsForm, siteName: e.target.value })}
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">ปีการศึกษาปัจจุบัน</label>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">ปีการศึกษาปัจจุบัน</label>
                   <input
                     type="text"
                     value={settingsForm.currentAcademicYear}
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, currentAcademicYear: e.target.value })
                     }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">
                     Google Drive Root Folder ID (Activities)
                   </label>
                   <input
@@ -1014,11 +1014,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, driveFolderId: e.target.value })
                     }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm font-mono-tabular"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm font-mono-tabular"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">
                     Google Spreadsheet ID (จาก URL ของไฟล์ Sheet หรือเว้นว่างเพื่อสร้างใหม่อัตโนมัติ)
                   </label>
                   <input
@@ -1031,33 +1031,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, spreadsheetId: e.target.value })
                     }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm font-mono-tabular"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-mono-tabular"
                   />
                   {settingsForm.spreadsheetId.trim() !== '' &&
                     settingsForm.spreadsheetId.trim() === settingsForm.driveFolderId.trim() && (
-                      <div className="mt-1.5 text-[11px] text-amber-300 flex items-center justify-between gap-2">
+                      <div className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
                         <span>
                           ช่องนี้กำลังใส่ ID เดียวกับโฟลเดอร์ Drive อยู่ (ระบบจะค้นหา/สร้างไฟล์ Sheet ใหม่อัตโนมัติในโฟลเดอร์ Activities แทน)
                         </span>
                         <button
                           type="button"
                           onClick={() => setSettingsForm({ ...settingsForm, spreadsheetId: '' })}
-                          className="shrink-0 underline text-amber-200 hover:text-white"
+                          className="shrink-0 underline text-amber-800 dark:text-amber-200 hover:text-slate-900 dark:hover:text-white"
                         >
                           ล้างช่องนี้
                         </button>
                       </div>
                     )}
                 </div>
-                <div className="md:col-span-2 bg-[#070B16] border border-blue-500/25 rounded-xl p-4 space-y-3">
+                <div className="md:col-span-2 bg-slate-50 dark:bg-[#070B16] border border-blue-200 dark:border-blue-500/25 rounded-xl p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <div className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Link2 className="w-4 h-4 text-blue-400" />
-                        <span>เชื่อมต่อ Google Sheets & Google Drive อัตโนมัติ (Apps Script Web App URL)</span>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                        <Link2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <span>เชื่อมต่อ Google Sheets &amp; Google Drive อัตโนมัติ (Apps Script Web App URL)</span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        เมื่อวางลิงก์ <code className="text-blue-300">.../exec</code> จาก Google Apps Script ของคุณ ระบบจะส่งวิดีโอ ภาพปก ผลงาน และคะแนนโหวตขึ้น Sheet & Drive ให้อัตโนมัติทุกครั้งที่มีการส่งจากหน้าเว็บนี้
+                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                        เมื่อวางลิงก์ <code className="text-blue-600 dark:text-blue-300">.../exec</code> จาก Google Apps Script ของคุณ ระบบจะส่งวิดีโอ ภาพปก ผลงาน และคะแนนโหวตขึ้น Sheet &amp; Drive ให้อัตโนมัติทุกครั้งที่มีการส่งจากหน้าเว็บนี้
                       </p>
                     </div>
                   </div>
@@ -1072,7 +1072,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, gasWebAppUrl: e.target.value })
                     }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#0D1426] border border-white/15 text-white text-sm font-mono-tabular"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#0D1426] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-mono-tabular"
                   />
 
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -1080,7 +1080,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       type="button"
                       disabled={gasTesting || gasSyncing}
                       onClick={handleTestGasConnection}
-                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-blue-200 bg-blue-600/20 border border-blue-500/35 hover:bg-blue-600/30 disabled:opacity-50 flex items-center gap-1.5"
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-200 bg-blue-50 dark:bg-blue-600/20 border border-blue-200 dark:border-blue-500/35 hover:bg-blue-100 dark:hover:bg-blue-600/30 disabled:opacity-50 flex items-center gap-1.5"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${gasTesting ? 'animate-spin' : ''}`} />
                       <span>{gasTesting ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ Sheet & Drive'}</span>
@@ -1090,7 +1090,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       type="button"
                       disabled={gasTesting || gasSyncing}
                       onClick={handleSyncAllToGas}
-                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-emerald-200 bg-emerald-600/20 border border-emerald-500/35 hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1.5"
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-600/20 border border-emerald-200 dark:border-emerald-500/35 hover:bg-emerald-100 dark:hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1.5"
                     >
                       <Upload className={`w-3.5 h-3.5 ${gasSyncing ? 'animate-pulse' : ''}`} />
                       <span>{gasSyncing ? 'กำลังซิงค์ข้อมูล...' : 'ซิงค์ผลงานทั้งหมดเข้า Sheet & Drive ตอนนี้'}</span>
@@ -1102,9 +1102,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         setSelectedGasFile('Code.gs');
                         setTab('gas');
                       }}
-                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-1.5"
+                      className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5"
                     >
-                      <Code2 className="w-3.5 h-3.5 text-blue-400" />
+                      <Code2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       <span>เปิดดู Code.gs ล่าสุด</span>
                     </button>
                   </div>
@@ -1113,14 +1113,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <div
                       className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
                         gasTestResult.ok
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                          : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-rose-50 dark:bg-rose-500/10 border-rose-300 dark:border-rose-500/30 text-rose-800 dark:text-rose-200'
                       }`}
                     >
                       {gasTestResult.ok ? (
-                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                       ) : (
-                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
                       )}
                       <div className="space-y-1">
                         <div>{gasTestResult.message}</div>
@@ -1129,7 +1129,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             href={gasTestResult.spreadsheetUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-300 underline"
+                            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 underline"
                           >
                             <span>เปิดไฟล์ Google Sheets</span>
                             <ExternalLink className="w-3 h-3" />
@@ -1140,25 +1140,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   )}
 
                   {!gasTestResult && settingsForm.gasLastSyncError && (
-                    <div className="p-3 rounded-xl border bg-amber-500/10 border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                    <div className="p-3 rounded-xl border bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                       <span>บันทึกล่าสุดพบปัญหาการซิงค์: {settingsForm.gasLastSyncError}</span>
                     </div>
                   )}
 
-                  <ol className="text-[11px] text-slate-400 space-y-1 list-decimal list-inside pt-1 border-t border-white/10">
-                    <li>คัดลอกไฟล์ <code className="text-slate-200">Code.gs</code> เวอร์ชันล่าสุด (ที่มีฟังก์ชัน <code className="text-slate-200">doPost</code>) จากแท็บ <strong>โค้ด Google Apps Script</strong> ไปวางทับใน Apps Script แล้วกด Save</li>
-                    <li>รันฟังก์ชัน <code className="text-slate-200">setupDatabaseAndDrive</code> 1 ครั้งเพื่ออนุญาตสิทธิ์ Google Sheets และ Google Drive</li>
-                    <li>กด <strong>Deploy &gt; Manage deployments &gt; รูปดินสอ (Edit) &gt; เลือก Version: New version</strong> (หรือ New deployment) ตั้ง <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วกด Deploy เพื่อรับ/อัปเดตลิงก์ <code className="text-slate-200">.../exec</code></li>
+                  <ol className="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 list-decimal list-inside pt-1 border-t border-slate-200 dark:border-white/10">
+                    <li>คัดลอกไฟล์ <code className="text-slate-900 dark:text-slate-200">Code.gs</code> เวอร์ชันล่าสุด (ที่มีฟังก์ชัน <code className="text-slate-900 dark:text-slate-200">doPost</code>) จากแท็บ <strong>โค้ด Google Apps Script</strong> ไปวางทับใน Apps Script แล้วกด Save</li>
+                    <li>รันฟังก์ชัน <code className="text-slate-900 dark:text-slate-200">setupDatabaseAndDrive</code> 1 ครั้งเพื่ออนุญาตสิทธิ์ Google Sheets และ Google Drive</li>
+                    <li>กด <strong>Deploy &gt; Manage deployments &gt; รูปดินสอ (Edit) &gt; เลือก Version: New version</strong> (หรือ New deployment) ตั้ง <strong>Execute as: Me</strong> และ <strong>Who has access: Anyone</strong> แล้วกด Deploy เพื่อรับ/อัปเดตลิงก์ <code className="text-slate-900 dark:text-slate-200">.../exec</code></li>
                     {overview?.runtimeInfo?.isServerless && !overview?.runtimeInfo?.hasEnvGasUrl && (
-                      <li className="text-amber-300 font-medium">
-                        สำคัญสำหรับ Vercel: หลังทดสอบผ่านแล้ว กรุณานำลิงก์ <code className="text-amber-200">.../exec</code> ไปเพิ่มเป็น Environment Variable ชื่อ <code className="text-amber-200">GAS_WEB_APP_URL</code> ในหน้า Vercel Project Settings แล้ว Redeploy เพื่อให้อัปโหลดไฟล์ขนาดเกิน 2.5 MB ตรงเข้า Google Drive ได้ทุกเซสชัน
+                      <li className="text-amber-700 dark:text-amber-300 font-medium">
+                        สำคัญสำหรับ Vercel: หลังทดสอบผ่านแล้ว กรุณานำลิงก์ <code className="text-amber-900 dark:text-amber-200">.../exec</code> ไปเพิ่มเป็น Environment Variable ชื่อ <code className="text-amber-900 dark:text-amber-200">GAS_WEB_APP_URL</code> ในหน้า Vercel Project Settings แล้ว Redeploy เพื่อให้อัปโหลดไฟล์ขนาดเกิน 2.5 MB ตรงเข้า Google Drive ได้ทุกเซสชัน
                       </li>
                     )}
                   </ol>
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">
                     ขนาดไฟล์สูงสุด (MB — อย่างน้อย 50 MB สูงสุด 500 MB)
                   </label>
                   <input
@@ -1169,24 +1169,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, maxFileSizeMB: Number(e.target.value) })
                     }
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm tabular-nums"
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1.5">สีหลักของเว็บไซต์</label>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5">สีหลักของเว็บไซต์</label>
                   <input
                     type="color"
                     value={settingsForm.primaryColor}
                     onChange={(e) =>
                       setSettingsForm({ ...settingsForm, primaryColor: e.target.value })
                     }
-                    className="w-full h-[44px] px-2 rounded-xl bg-[#070B16] border border-white/15"
+                    className="w-full h-[44px] px-2 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settingsForm.submitOpen}
@@ -1198,7 +1198,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>เปิดรับการส่งผลงาน (Submit Open)</span>
                 </label>
 
-                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settingsForm.voteOpen}
@@ -1210,7 +1210,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>เปิดระบบโหวต (Vote Open)</span>
                 </label>
 
-                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settingsForm.requireStudentVerification}
@@ -1225,7 +1225,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>ตรวจสอบรหัสนักเรียนกับฐานข้อมูล STUDENTS</span>
                 </label>
 
-                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settingsForm.autoAcademicYear}
@@ -1240,7 +1240,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <span>เปลี่ยนปีการศึกษาอัตโนมัติตามปฏิทินไทย (เริ่ม พ.ค.)</span>
                 </label>
 
-                <label className="flex items-center gap-3 text-sm text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={settingsForm.allowMultipleWorksPerYear}
@@ -1267,14 +1267,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
           {/* Tab 5: Google Apps Script 9 Deliverables Viewer & Zip Export */}
           {tab === 'gas' && (
-            <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-6 space-y-5">
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-5 shadow-sm dark:shadow-none">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                    <Code2 className="w-5 h-5 text-blue-400" />
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Code2 className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                     <span>โค้ดสำหรับติดตั้งบน Google Apps Script (ครบ 9 ไฟล์)</span>
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                     เชื่อมต่อ Google Drive โฟลเดอร์ Activities (1ikqFLptKFxL9mzb1jZW75sxDWJrGL41d) และ Google Sheets ทั้ง 4 ชีต
                   </p>
                 </div>
@@ -1297,21 +1297,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       onClick={() => setSelectedGasFile(file.filename)}
                       className={`w-full text-left p-3 rounded-xl border transition-colors ${
                         selectedGasFile === file.filename
-                          ? 'bg-blue-600/15 border-blue-500/40 text-white'
-                          : 'bg-[#070B16] border-white/10 text-slate-300 hover:border-white/25'
+                          ? 'bg-blue-50 dark:bg-blue-600/15 border-blue-400 dark:border-blue-500/40 text-blue-950 dark:text-white'
+                          : 'bg-slate-50 dark:bg-[#070B16] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/25'
                       }`}
                     >
                       <div className="font-mono-tabular text-xs font-semibold">{file.filename}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
                         {file.description}
                       </div>
                     </button>
                   ))}
                 </div>
 
-                <div className="lg:col-span-8 bg-[#070B16] border border-white/10 rounded-xl overflow-hidden flex flex-col">
-                  <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-                    <span className="font-mono-tabular text-xs font-semibold text-blue-400">
+                <div className="lg:col-span-8 bg-slate-50 dark:bg-[#070B16] border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden flex flex-col">
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+                    <span className="font-mono-tabular text-xs font-semibold text-blue-600 dark:text-blue-400">
                       {selectedGasFile}
                     </span>
                     <button
@@ -1320,13 +1320,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         navigator.clipboard.writeText(currentGasContent);
                         onSuccessToast(`คัดลอกโค้ดไฟล์ ${selectedGasFile} แล้ว`);
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-200 flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-white/5 hover:bg-slate-200/70 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-transparent flex items-center gap-1.5"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>คัดลอกโค้ด</span>
                     </button>
                   </div>
-                  <pre className="p-4 text-xs font-mono-tabular text-slate-200 overflow-auto max-h-[540px] leading-relaxed">
+                  <pre className="p-4 text-xs font-mono-tabular text-slate-800 dark:text-slate-200 overflow-auto max-h-[540px] leading-relaxed">
                     {currentGasContent}
                   </pre>
                 </div>
@@ -1338,17 +1338,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
       {/* Edit Work Modal */}
       {editingWork && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveEditWork}
-            className="w-full max-w-lg bg-[#0D1426] border border-white/15 rounded-2xl p-6 space-y-4"
+            className="w-full max-w-lg bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/15 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">แก้ไขข้อมูลผลงาน ({editingWork.workId})</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">แก้ไขข้อมูลผลงาน ({editingWork.workId})</h3>
               <button
                 type="button"
                 onClick={() => setEditingWork(null)}
-                className="text-slate-400 hover:text-white"
+                className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1356,44 +1356,44 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">ชื่อผลงาน</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">ชื่อผลงาน</label>
                 <input
                   type="text"
                   required
                   value={editingWork.workTitle}
                   onChange={(e) => setEditingWork({ ...editingWork, workTitle: e.target.value })}
-                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">ชื่อผู้ส่ง</label>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">ชื่อผู้ส่ง</label>
                   <input
                     type="text"
                     required
                     value={editingWork.studentName}
                     onChange={(e) => setEditingWork({ ...editingWork, studentName: e.target.value })}
-                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">ห้องเรียน</label>
+                  <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">ห้องเรียน</label>
                   <input
                     type="text"
                     required
                     value={editingWork.room}
                     onChange={(e) => setEditingWork({ ...editingWork, room: e.target.value })}
-                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">คำอธิบาย</label>
+                <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">คำอธิบาย</label>
                 <textarea
                   rows={3}
                   value={editingWork.description}
                   onChange={(e) => setEditingWork({ ...editingWork, description: e.target.value })}
-                  className="w-full p-3 rounded-xl bg-[#070B16] border border-white/15 text-white text-sm"
+                  className="w-full p-3 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white text-sm"
                 />
               </div>
             </div>
@@ -1402,7 +1402,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingWork(null)}
-                className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-slate-300 bg-white/5"
+                className="min-h-[42px] px-4 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10"
               >
                 ยกเลิก
               </button>

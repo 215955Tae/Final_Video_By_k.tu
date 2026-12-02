@@ -21,7 +21,7 @@ export const ToastContainer: React.FC<{
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-[#0D1426] border shadow-xl text-sm text-white ${
+          className={`pointer-events-auto flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-white dark:bg-[#0D1426] border shadow-xl text-sm text-slate-900 dark:text-white ${
             t.type === 'success'
               ? 'border-emerald-500/40'
               : t.type === 'error'
@@ -30,16 +30,16 @@ export const ToastContainer: React.FC<{
           }`}
         >
           <div className="flex items-start gap-2.5">
-            {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />}
-            {t.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />}
-            {t.type === 'info' && <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />}
+            {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />}
+            {t.type === 'error' && <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />}
+            {t.type === 'info' && <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />}
             <span>{t.text}</span>
           </div>
           <button
             type="button"
             onClick={() => onDismiss(t.id)}
             aria-label="ปิดการแจ้งเตือน"
-            className="text-slate-400 hover:text-white"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>

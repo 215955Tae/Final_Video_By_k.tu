@@ -72,11 +72,11 @@ export const WorkCard: React.FC<WorkCardProps> = ({
   };
 
   return (
-    <article className="group bg-[#0D1426] border border-white/10 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:border-blue-500/40 hover:-translate-y-0.5">
+    <article className="group bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:border-blue-500/50 dark:hover:border-blue-500/40 hover:-translate-y-0.5 shadow-sm dark:shadow-none">
       <button
         type="button"
         onClick={() => onWatch(work)}
-        className="relative aspect-[4/3] w-full bg-[#070B16] overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+        className="relative aspect-[4/3] w-full bg-slate-900 dark:bg-[#070B16] overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
         aria-label={`รับชมผลงาน ${work.workTitle}`}
       >
         {!imgError && work.thumbnailUrl ? (
@@ -88,9 +88,9 @@ export const WorkCard: React.FC<WorkCardProps> = ({
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0D1426] via-[#121D3B] to-[#0A0F1F] p-4 text-center">
-            <Film className="w-8 h-8 text-blue-400/70" />
-            <span className="text-xs text-slate-400 line-clamp-2">{work.workTitle}</span>
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-[#121D3B] to-[#0A0F1F] p-4 text-center">
+            <Film className="w-8 h-8 text-blue-400/80" />
+            <span className="text-xs text-slate-300 line-clamp-2">{work.workTitle}</span>
           </div>
         )}
 
@@ -116,10 +116,10 @@ export const WorkCard: React.FC<WorkCardProps> = ({
 
       <div className={`flex-1 flex flex-col justify-between gap-4 ${compact ? 'p-4' : 'p-5'}`}>
         <div className="space-y-1.5">
-          <h3 className="text-base font-semibold text-white line-clamp-2 leading-snug">
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
             {work.workTitle}
           </h3>
-          <p className="text-xs text-slate-400 truncate">
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
             {work.studentName}
             {work.members && work.members !== work.studentName ? ` · ทีม ${work.members}` : ''}
           </p>
@@ -129,7 +129,7 @@ export const WorkCard: React.FC<WorkCardProps> = ({
           <button
             type="button"
             onClick={() => onWatch(work)}
-            className="flex-1 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="flex-1 min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5" />
             <span>รับชม</span>

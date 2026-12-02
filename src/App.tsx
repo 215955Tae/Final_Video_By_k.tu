@@ -10,7 +10,19 @@ import { HomePage } from './pages/HomePage';
 import { SubmitPage } from './pages/SubmitPage';
 import { DashboardResponse, PublicWork } from './types';
 
+export type ThemeMode = 'dark' | 'light';
+
+const getInitialTheme = (): ThemeMode => {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    return window.localStorage.getItem('showcase-theme') === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+};
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [currentPage, setCurrentPage] = useState<PageKey>('home');
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
@@ -18,6 +30,21 @@ export default function App() {
 
   // Admin bearer token kept strictly in React memory (never persisted in localStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
+    try {
+      window.localStorage.setItem('showcase-theme', theme);
+    } catch {
+      // ignore storage failure
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   // Modals
   const [watchingWork, setWatchingWork] = useState<PublicWork | null>(null);
@@ -129,12 +156,18 @@ export default function App() {
   const voteOpen = dashboard?.settings?.voteOpen ?? true;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060914] text-slate-100">
-      <Navbar siteName={siteName} currentPage={currentPage} onNavigate={handleNavigate} />
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#060914] dark:text-slate-100 transition-colors duration-200">
+      <Navbar
+        siteName={siteName}
+        currentPage={currentPage}
+        onNavigate={handleNavigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
 
       {proxyAuthBlocked && (
         <div className="max-w-7xl mx-auto w-full px-4 md:px-8 pt-4">
-          <div className="rounded-xl bg-amber-950/50 border border-amber-500/40 px-4 py-3 text-sm text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-500/40 px-4 py-3 text-sm text-amber-900 dark:text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span>
               เบราว์เซอร์บล็อกคุกกี้ยืนยันตัวตนในหน้าพรีวิว ทำให้ส่งคำขอไปยังเซิร์ฟเวอร์ไม่ได้ (HTTP 403) กรุณาเปิดหน้าเว็บในแท็บใหม่เพื่อใช้งานเต็มรูปแบบ
             </span>
@@ -201,7 +234,12 @@ export default function App() {
         )}
       </main>
 
-      <Footer siteName={siteName} onNavigate={handleNavigate} />
+      <Footer
+        siteName={siteName}
+        onNavigate={handleNavigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
 
       <VideoModal
         work={watchingWork}

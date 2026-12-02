@@ -28,12 +28,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12 space-y-12 animate-pulse">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-6 h-80 bg-[#0D1426] rounded-2xl" />
-          <div className="lg:col-span-6 h-80 bg-[#0D1426] rounded-2xl" />
+          <div className="lg:col-span-6 h-80 bg-slate-200 dark:bg-[#0D1426] rounded-2xl" />
+          <div className="lg:col-span-6 h-80 bg-slate-200 dark:bg-[#0D1426] rounded-2xl" />
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 bg-[#0D1426] rounded-2xl" />
+            <div key={i} className="h-24 bg-slate-200 dark:bg-[#0D1426] rounded-2xl" />
           ))}
         </div>
       </div>
@@ -43,13 +43,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   if (!data) {
     return (
       <div className="max-w-2xl mx-auto px-4 md:px-8 py-16">
-        <div className="bg-[#0D1426] border border-white/15 rounded-2xl p-8 text-center space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/15 rounded-2xl p-8 text-center space-y-5 shadow-sm dark:shadow-none">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-400 mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
           <div className="space-y-2">
-            <h2 className="font-display text-xl font-bold text-white">ไม่สามารถโหลดข้อมูลหน้าแรกได้</h2>
-            <p className="text-sm text-slate-300">
+            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">ไม่สามารถโหลดข้อมูลหน้าแรกได้</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
               {error || 'เซิร์ฟเวอร์กำลังเริ่มต้นใหม่หรือถูกบล็อกโดยพร็อกซีชั่วคราว กรุณาลองโหลดใหม่อีกครั้ง'}
             </p>
           </div>
@@ -67,7 +67,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-2"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/15 hover:bg-slate-200/70 dark:hover:bg-white/10 flex items-center gap-2"
             >
               <RefreshCw className="w-4 h-4" />
               <span>รีเฟรชหน้าเว็บทั้งหมด</span>
@@ -76,7 +76,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               href={typeof window !== 'undefined' ? window.location.href : '/'}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-200 bg-white/5 border border-white/15 hover:bg-white/10 flex items-center gap-2"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/15 hover:bg-slate-200/70 dark:hover:bg-white/10 flex items-center gap-2"
             >
               <span>เปิดหน้าเว็บในแท็บใหม่</span>
               <ExternalLink className="w-4 h-4" />
@@ -111,13 +111,13 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Split-Screen Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <div className="lg:col-span-6 flex flex-col justify-center space-y-5 py-2">
-          <p className="text-sm font-medium text-blue-400">
+          <p className="text-sm font-medium text-blue-600 dark:text-blue-400">
             กิจกรรมการประกวดวิดีโอนักเรียน · ปีการศึกษา {stats.currentYear}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-[1.15] tracking-tight text-balance">
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 dark:text-white leading-[1.15] tracking-tight text-balance">
             พื้นที่จัดแสดงผลงานวิดีโอสร้างสรรค์ของนักเรียน
           </h1>
-          <p className="text-slate-300 text-base leading-relaxed max-w-xl">
+          <p className="text-slate-600 dark:text-slate-300 text-base leading-relaxed max-w-xl">
             ยินดีต้อนรับสู่เวทีรวบรวมหนังสั้น สารคดี แอนิเมชัน และมิวสิกวิดีโอประจำปีของโรงเรียน
             ส่งผลงานของคุณและร่วมโหวตให้กำลังใจผู้สร้างสรรค์ผลงานได้อย่างโปร่งใส
           </p>
@@ -133,14 +133,14 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('gallery')}
-              className="min-h-[44px] text-sm font-medium text-slate-300 hover:text-white transition-colors underline underline-offset-4 decoration-white/25 whitespace-nowrap"
+              className="min-h-[44px] text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors underline underline-offset-4 decoration-slate-400/50 dark:decoration-white/25 whitespace-nowrap"
             >
               สำรวจคลังผลงานทั้งหมด
             </button>
           </div>
         </div>
 
-        <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-white/10 bg-[#0D1426] min-h-[280px] lg:min-h-[380px]">
+        <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-900 dark:bg-[#0D1426] min-h-[280px] lg:min-h-[380px] shadow-sm dark:shadow-none">
           <img
             src="/src/assets/images/hero_cinema_showcase_1795749966702.jpg"
             alt="นักเรียนกำลังถ่ายทำภาพยนตร์สั้นในสตูดิโอ"
@@ -160,7 +160,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('halloffame')}
-              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 backdrop-blur-sm text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
             >
               ดู Top 10
             </button>
@@ -173,36 +173,36 @@ export const HomePage: React.FC<HomePageProps> = ({
         aria-label="สถิติภาพรวมกิจกรรม"
         className="grid grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5">
-          <p className="text-xs text-slate-400">จำนวนผลงานทั้งหมด</p>
-          <p className="text-2xl md:text-3xl font-bold text-white tabular-nums mt-1.5">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
+          <p className="text-xs text-slate-500 dark:text-slate-400">จำนวนผลงานทั้งหมด</p>
+          <p className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tabular-nums mt-1.5">
             {stats.totalWorks.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">ผลงานที่ผ่านการอนุมัติ</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">ผลงานที่ผ่านการอนุมัติ</p>
         </div>
 
-        <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5">
-          <p className="text-xs text-slate-400">ผู้เข้าร่วมส่งผลงาน</p>
-          <p className="text-2xl md:text-3xl font-bold text-white tabular-nums mt-1.5">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
+          <p className="text-xs text-slate-500 dark:text-slate-400">ผู้เข้าร่วมส่งผลงาน</p>
+          <p className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tabular-nums mt-1.5">
             {stats.totalCreators.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">ผู้สร้างและทีมผลิต</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">ผู้สร้างและทีมผลิต</p>
         </div>
 
-        <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5">
-          <p className="text-xs text-slate-400">จำนวนคะแนนโหวตทั้งหมด</p>
-          <p className="text-2xl md:text-3xl font-bold text-blue-400 tabular-nums mt-1.5">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
+          <p className="text-xs text-slate-500 dark:text-slate-400">จำนวนคะแนนโหวตทั้งหมด</p>
+          <p className="text-2xl md:text-3xl font-bold text-blue-600 dark:text-blue-400 tabular-nums mt-1.5">
             {stats.totalVotes.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">นับคะแนนจริงจากฐานข้อมูล</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">นับคะแนนจริงจากฐานข้อมูล</p>
         </div>
 
-        <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-5">
-          <p className="text-xs text-slate-400">ปีการศึกษาปัจจุบัน</p>
-          <p className="text-2xl md:text-3xl font-bold text-violet-400 tabular-nums mt-1.5">
+        <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
+          <p className="text-xs text-slate-500 dark:text-slate-400">ปีการศึกษาปัจจุบัน</p>
+          <p className="text-2xl md:text-3xl font-bold text-violet-600 dark:text-violet-400 tabular-nums mt-1.5">
             {stats.currentYear}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">
             {settings.voteOpen ? 'เปิดระบบโหวตตามปกติ' : 'ปิดระบบโหวตชั่วคราว'}
           </p>
         </div>
@@ -212,12 +212,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section id="top10-showcase" className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
+            <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
               {top10IsCurrentYear
                 ? `10 อันดับยอดนิยม · ปีการศึกษา ${stats.currentYear}`
                 : '10 อันดับผลงานยอดนิยม'}
             </h2>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               การ์ดสไลด์อัปเดตอันดับจากคะแนนโหวตจริงในระบบ (ชี้เมาส์เพื่อหยุดและกดรับชมหรือโหวตได้ทันที)
             </p>
           </div>
@@ -226,17 +226,17 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() => setSliderPaused((prev) => !prev)}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-sm dark:shadow-none"
                 aria-pressed={sliderPaused}
               >
                 {sliderPaused ? (
                   <>
-                    <Play className="w-3.5 h-3.5 text-blue-400" />
+                    <Play className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>เล่นสไลด์ต่อ</span>
                   </>
                 ) : (
                   <>
-                    <Pause className="w-3.5 h-3.5 text-slate-300" />
+                    <Pause className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                     <span>หยุดสไลด์</span>
                   </>
                 )}
@@ -245,17 +245,17 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('halloffame')}
-              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-200 bg-white/5 border border-white/10 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-sm dark:shadow-none"
             >
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <Trophy className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
               <span>หอเกียรติยศทั้งหมด</span>
             </button>
           </div>
         </div>
 
         {rankedTop10.length === 0 ? (
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-10 text-center space-y-4">
-            <p className="text-sm text-slate-400">
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-10 text-center space-y-4 shadow-sm dark:shadow-none">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้ เมื่อมีผลงานที่ผ่านการอนุมัติ การ์ด 10 อันดับแรกจะสไลด์แสดงที่นี่อัตโนมัติ
             </p>
             <div>
@@ -272,11 +272,11 @@ export const HomePage: React.FC<HomePageProps> = ({
         ) : (
           <div className="top10-marquee-viewport relative overflow-hidden rounded-2xl py-2">
             <div
-              className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-16 bg-gradient-to-r from-[#060914] to-transparent z-20"
+              className="pointer-events-none absolute inset-y-0 left-0 w-10 sm:w-16 bg-gradient-to-r from-slate-50 dark:from-[#060914] to-transparent z-20"
               aria-hidden="true"
             />
             <div
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 sm:w-16 bg-gradient-to-l from-[#060914] to-transparent z-20"
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 sm:w-16 bg-gradient-to-l from-slate-50 dark:from-[#060914] to-transparent z-20"
               aria-hidden="true"
             />
 
@@ -319,24 +319,24 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="space-y-6">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
+            <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
               ผลงานที่ได้รับความนิยม
             </h2>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               วิดีโอที่ได้รับคะแนนโหวตสูงสุดจากผู้ชมในคลังผลงาน
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('gallery')}
-            className="text-sm font-medium text-blue-400 hover:text-blue-300 whitespace-nowrap shrink-0"
+            className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 whitespace-nowrap shrink-0"
           >
             ดูทั้งหมด
           </button>
         </div>
 
         {popularWorks.length === 0 ? (
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-10 text-center text-sm text-slate-400">
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-10 text-center text-sm text-slate-600 dark:text-slate-400 shadow-sm dark:shadow-none">
             ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
           </div>
         ) : (
@@ -352,17 +352,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="space-y-6">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl md:text-3xl font-bold text-white">
+            <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
               ผลงานล่าสุด
             </h2>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               ผลงานวิดีโอใหม่ที่เพิ่งได้รับการเผยแพร่เข้าสู่ระบบ
             </p>
           </div>
         </div>
 
         {latestWorks.length === 0 ? (
-          <div className="bg-[#0D1426] border border-white/10 rounded-2xl p-10 text-center text-sm text-slate-400">
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-10 text-center text-sm text-slate-600 dark:text-slate-400 shadow-sm dark:shadow-none">
             ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
           </div>
         ) : (

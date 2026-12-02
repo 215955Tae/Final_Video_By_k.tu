@@ -27,20 +27,20 @@ export const VideoModal: React.FC<VideoModalProps> = ({ work, onClose, onVote })
       role="dialog"
       aria-modal="true"
       aria-labelledby="video-modal-title"
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 md:p-6"
+      className="fixed inset-0 z-50 bg-slate-950/70 dark:bg-black/85 backdrop-blur-md flex items-center justify-center p-3 md:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl bg-[#0D1426] border border-white/15 rounded-2xl overflow-hidden shadow-2xl">
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-white/10">
+      <div className="w-full max-w-4xl bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/15 rounded-2xl overflow-hidden shadow-2xl">
+        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-white/10">
           <div className="min-w-0">
-            <h2 id="video-modal-title" className="text-lg md:text-xl font-bold text-white truncate">
+            <h2 id="video-modal-title" className="text-lg md:text-xl font-bold text-slate-900 dark:text-white truncate">
               {work.workTitle}
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {work.studentName} · {work.classLevel} / {work.room} · ปีการศึกษา {work.academicYear} ·{' '}
-              <span className="tabular-nums text-blue-400 font-semibold">
+              <span className="tabular-nums text-blue-600 dark:text-blue-400 font-semibold">
                 {work.voteCount.toLocaleString()} โหวต
               </span>
             </p>
@@ -49,7 +49,7 @@ export const VideoModal: React.FC<VideoModalProps> = ({ work, onClose, onVote })
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่างวิดีโอ"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -79,9 +79,9 @@ export const VideoModal: React.FC<VideoModalProps> = ({ work, onClose, onVote })
 
         <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <p className="text-sm text-slate-200 leading-relaxed">{work.description}</p>
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{work.description}</p>
             {work.members && (
-              <p className="text-xs text-slate-400">สมาชิกผู้สร้าง: {work.members}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">สมาชิกผู้สร้าง: {work.members}</p>
             )}
           </div>
           <button
