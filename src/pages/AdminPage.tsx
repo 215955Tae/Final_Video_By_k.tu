@@ -48,7 +48,10 @@ interface OverviewData {
     approvedWorks: number;
     rejectedWorks: number;
     totalStudents: number;
+    activeStudents?: number;
+    uniqueCreators?: number;
     totalVotes: number;
+    totalViews?: number;
   };
   runtimeInfo?: {
     isServerless: boolean;
@@ -584,30 +587,52 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         </button>
       </div>
 
-      {/* Admin Stats */}
+      {/* System Overview (ภาพรวมระบบ) */}
       {overview && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
-            <p className="text-xs text-slate-500 dark:text-slate-400">ผลงานทั้งหมด</p>
-            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white mt-1">{overview.stats.totalWorks}</p>
+        <section aria-label="ภาพรวมระบบ" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              ภาพรวมระบบ
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              ผู้เข้าชมเว็บไซต์ {(overview.stats.totalViews ?? 0).toLocaleString()} ครั้ง
+            </span>
           </div>
-          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
-            <p className="text-xs text-slate-500 dark:text-slate-400">รออนุมัติ</p>
-            <p className="text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400 mt-1">{overview.stats.pendingWorks}</p>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">จำนวนผลงาน</p>
+              <p className="text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
+                {overview.stats.totalWorks.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                อนุมัติแล้ว {overview.stats.approvedWorks} · รออนุมัติ {overview.stats.pendingWorks} · ปฏิเสธ{' '}
+                {overview.stats.rejectedWorks}
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">นักเรียน</p>
+              <p className="text-3xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                {overview.stats.totalStudents.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                ใช้งานได้ {(overview.stats.activeStudents ?? overview.stats.totalStudents).toLocaleString()} คน ·
+                ผู้ร่วมส่งผลงาน {(overview.stats.uniqueCreators ?? 0).toLocaleString()} คน
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none space-y-2">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">คะแนนโหวต</p>
+              <p className="text-3xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                {overview.stats.totalVotes.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                โหวตที่นับผลรวม · รออนุมัติตรวจสอบ {overview.stats.pendingWorks} รายการ
+              </p>
+            </div>
           </div>
-          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
-            <p className="text-xs text-slate-500 dark:text-slate-400">อนุมัติแล้ว</p>
-            <p className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">{overview.stats.approvedWorks}</p>
-          </div>
-          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
-            <p className="text-xs text-slate-500 dark:text-slate-400">รายชื่อนักเรียน</p>
-            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white mt-1">{overview.stats.totalStudents}</p>
-          </div>
-          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-4 shadow-sm dark:shadow-none">
-            <p className="text-xs text-slate-500 dark:text-slate-400">คะแนนโหวตรวม</p>
-            <p className="text-2xl font-bold tabular-nums text-blue-600 dark:text-blue-400 mt-1">{overview.stats.totalVotes}</p>
-          </div>
-        </div>
+        </section>
       )}
 
       {/* Sub-navigation Tabs */}

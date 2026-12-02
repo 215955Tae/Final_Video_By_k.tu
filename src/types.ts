@@ -14,6 +14,7 @@ export interface PublicWork {
   videoUrl: string;
   thumbnailUrl: string;
   voteCount: number;
+  weeklyVoteCount?: number;
   status: WorkStatus;
   submitDate: string;
   driveFolderPath?: string;
@@ -70,19 +71,31 @@ export interface DashboardResponse {
     totalWorks: number;
     totalCreators: number;
     totalVotes: number;
+    totalViews: number;
     currentYear: string;
   };
+  featuredWork: PublicWork | null;
+  weeklyPopularWorks: PublicWork[];
   popularWorks: PublicWork[];
   latestWorks: PublicWork[];
   yearlyTop10: PublicWork[];
   top10Works?: PublicWork[];
 }
 
+export interface GradeLeaderboardGroup {
+  items: PublicWork[];
+  totalVotes: number;
+}
+
 export interface HallOfFameResponse {
   selectedYear: string;
   availableYears: string[];
   yearlyTop10: PublicWork[];
+  yearlyTotalVotes: number;
   allTimeTop10: Array<PublicWork & { totalAllTimeVotes: number }>;
+  allTimeTotalVotes: number;
+  byClassLevel: Record<ClassLevel, GradeLeaderboardGroup>;
+  lastUpdated: string;
 }
 
 export interface GasDeliverableFile {

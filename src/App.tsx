@@ -68,11 +68,13 @@ export default function App() {
   const [proxyAuthBlocked, setProxyAuthBlocked] = useState(false);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async () => {
-    setLoadingDashboard(true);
-    setDashboardError(null);
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingDashboard((prev) => prev);
+      setDashboardError(null);
+    }
 
-    const maxAttempts = 3;
+    const maxAttempts = silent ? 1 : 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
         const res = await fetch('/api/dashboard', {
@@ -84,6 +86,7 @@ export default function App() {
         const text = await res.text();
 
         if (!res.ok) {
+          if (silent) return;
           if (res.status === 403) {
             setProxyAuthBlocked(true);
             setDashboardError('เบราว์เซอร์บล็อกคุกกี้ในหน้าพรีวิว (HTTP 403) กรุณาเปิดหน้าเว็บในแท็บใหม่');
@@ -110,6 +113,7 @@ export default function App() {
         }
 
         if (!contentType.includes('application/json') && !text.trim().startsWith('{')) {
+          if (silent) return;
           if (attempt < maxAttempts) {
             await new Promise((r) => setTimeout(r, 1200));
             continue;
@@ -127,6 +131,7 @@ export default function App() {
         setLoadingDashboard(false);
         return;
       } catch {
+        if (silent) return;
         if (attempt < maxAttempts) {
           await new Promise((r) => setTimeout(r, 1200));
           continue;
@@ -134,12 +139,50 @@ export default function App() {
         setDashboardError('การเชื่อมต่อเซิร์ฟเวอร์ขัดข้อง กรุณากดลองใหม่อีกครั้ง');
       }
     }
-    setLoadingDashboard(false);
+    if (!silent) {
+      setLoadingDashboard(false);
+    }
+  }, []);
+
+  // Record one visit per browser session
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem('showcase-visited')) return;
+      window.sessionStorage.setItem('showcase-visited', '1');
+    } catch {
+      // continue if sessionStorage unavailable
+    }
+    fetch('/api/visit', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { totalViews?: number } | null) => {
+        if (payload && typeof payload.totalViews === 'number') {
+          setDashboard((prev) =>
+            prev
+              ? { ...prev, stats: { ...prev.stats, totalViews: payload.totalViews! } }
+              : prev
+          );
+        }
+      })
+      .catch(() => {
+        // ignore transient visit ping error
+      });
   }, []);
 
   useEffect(() => {
-    loadDashboard();
+    loadDashboard(false);
   }, [loadDashboard, refreshSignal]);
+
+  // Real-time background refresh every 15s
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      loadDashboard(true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [loadDashboard]);
 
   const handleNavigate = (page: PageKey) => {
     setCurrentPage(page);
@@ -189,7 +232,8 @@ export default function App() {
             data={dashboard}
             loading={loadingDashboard}
             error={dashboardError}
-            onRetry={loadDashboard}
+            refreshSignal={refreshSignal}
+            onRetry={() => loadDashboard(false)}
             onNavigate={handleNavigate}
             onWatch={setWatchingWork}
             onVote={setVotingWork}

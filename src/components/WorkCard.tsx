@@ -116,8 +116,14 @@ export const WorkCard: React.FC<WorkCardProps> = ({
 
       <div className={`flex-1 flex flex-col justify-between gap-4 ${compact ? 'p-4' : 'p-5'}`}>
         <div className="space-y-1.5">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-            {work.workTitle}
+          <h3>
+            <button
+              type="button"
+              onClick={() => onWatch(work)}
+              className="text-left text-base font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-4 line-clamp-2 leading-snug transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+            >
+              {work.workTitle}
+            </button>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
             {work.studentName}

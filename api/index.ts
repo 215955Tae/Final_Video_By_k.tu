@@ -142,6 +142,7 @@ export interface DatabaseSchema {
   students: StudentRecord[];
   settings: SystemSettings;
   adminCredential: { hash: string; salt: string } | null;
+  siteViews?: number;
 }
 
 class AsyncMutex {
@@ -268,6 +269,7 @@ function createInitialDatabase(): DatabaseSchema {
       allowMultipleWorksPerYear: false,
     }),
     adminCredential: null,
+    siteViews: 0,
   };
 
   reconcileVoteCounts(db);
@@ -845,6 +847,17 @@ export function createShowcaseApp() {
     });
   });
 
+  // Track unique session page visits for visitor count
+  app.post('/api/visit', async (_req, res) => {
+    const totalViews = await dbLock.runExclusive(() => {
+      const db = readDb();
+      db.siteViews = (typeof db.siteViews === 'number' && Number.isFinite(db.siteViews) ? db.siteViews : 0) + 1;
+      writeDb(db);
+      return db.siteViews;
+    });
+    res.json({ totalViews });
+  });
+
   // Public Dashboard
   app.get('/api/dashboard', async (_req, res) => {
     await pullStateFromGasIfNeeded();
@@ -852,12 +865,39 @@ export function createShowcaseApp() {
     const approved = db.works.filter((w) => w.status === 'Approved');
     const currentYear = getEffectiveAcademicYear(db.settings);
     const creatorsSet = new Set(approved.map((w) => `${w.studentId}-${w.academicYear}`));
-    const totalVotes = db.votes.filter((v) => v.voteStatus === 'Valid').length;
+    const validVotes = db.votes.filter((v) => v.voteStatus === 'Valid');
+    const totalVotes = validVotes.length;
+    const totalViews = typeof db.siteViews === 'number' && Number.isFinite(db.siteViews) ? db.siteViews : 0;
+
+    // Weekly votes (last 7 days)
+    const weekCutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const weeklyVoteMap = new Map<string, number>();
+    for (const v of validVotes) {
+      const t = Date.parse(v.voteDate);
+      if (!Number.isNaN(t) && t >= weekCutoffMs) {
+        weeklyVoteMap.set(v.workId, (weeklyVoteMap.get(v.workId) || 0) + 1);
+      }
+    }
+
+    const weeklyPopularWorks = [...approved]
+      .map((w) => ({
+        ...toPublicWork(w),
+        weeklyVoteCount: weeklyVoteMap.get(w.workId) || 0,
+      }))
+      .sort(
+        (a, b) =>
+          (b.weeklyVoteCount || 0) - (a.weeklyVoteCount || 0) ||
+          b.voteCount - a.voteCount ||
+          b.submitDate.localeCompare(a.submitDate)
+      )
+      .slice(0, 3);
 
     const popularWorks = [...approved]
       .sort((a, b) => b.voteCount - a.voteCount || b.submitDate.localeCompare(a.submitDate))
       .slice(0, 3)
       .map(toPublicWork);
+
+    const featuredWork = popularWorks[0] || null;
 
     const latestWorks = [...approved]
       .sort((a, b) => b.submitDate.localeCompare(a.submitDate))
@@ -884,8 +924,11 @@ export function createShowcaseApp() {
         totalWorks: approved.length,
         totalCreators: creatorsSet.size,
         totalVotes,
+        totalViews,
         currentYear,
       },
+      featuredWork,
+      weeklyPopularWorks,
       popularWorks,
       latestWorks,
       yearlyTop10,
@@ -1576,7 +1619,7 @@ export function createShowcaseApp() {
     });
   });
 
-  // Public Hall of Fame (Yearly Top 10 & All-Time Top 10 computed directly from VOTES)
+  // Public Hall of Fame (Yearly Top 10, All-Time Top 10, and Grade-Level Top 10 computed directly from VOTES)
   app.get('/api/hall-of-fame', async (req, res) => {
     await pullStateFromGasIfNeeded();
     const db = readDb();
@@ -1591,25 +1634,46 @@ export function createShowcaseApp() {
       }
     }
 
-    const yearlyTop10 = approved
+    const yearlyApproved = approved
       .filter((w) => w.academicYear === selectedYear)
-      .map((w) => ({ ...toPublicWork(w), voteCount: voteMap.get(w.workId) || 0 }))
+      .map((w) => ({ ...toPublicWork(w), voteCount: voteMap.get(w.workId) || 0 }));
+    const yearlyTotalVotes = yearlyApproved.reduce((sum, w) => sum + w.voteCount, 0);
+    const yearlyTop10 = [...yearlyApproved]
       .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
       .slice(0, 10);
 
-    const allTimeTop10 = approved
-      .map((w) => {
-        const total = voteMap.get(w.workId) || 0;
-        return { ...toPublicWork(w), voteCount: total, totalAllTimeVotes: total };
-      })
+    const allTimeApproved = approved.map((w) => {
+      const total = voteMap.get(w.workId) || 0;
+      return { ...toPublicWork(w), voteCount: total, totalAllTimeVotes: total };
+    });
+    const allTimeTotalVotes = allTimeApproved.reduce((sum, w) => sum + w.voteCount, 0);
+    const allTimeTop10 = [...allTimeApproved]
       .sort((a, b) => b.totalAllTimeVotes - a.totalAllTimeVotes || a.submitDate.localeCompare(b.submitDate))
       .slice(0, 10);
+
+    const classLevels: ClassLevel[] = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+    const byClassLevel = {} as Record<ClassLevel, { items: ReturnType<typeof toPublicWork>[]; totalVotes: number }>;
+    for (const level of classLevels) {
+      const levelWorks = approved
+        .filter((w) => w.classLevel === level)
+        .map((w) => ({ ...toPublicWork(w), voteCount: voteMap.get(w.workId) || 0 }));
+      byClassLevel[level] = {
+        items: [...levelWorks]
+          .sort((a, b) => b.voteCount - a.voteCount || a.submitDate.localeCompare(b.submitDate))
+          .slice(0, 10),
+        totalVotes: levelWorks.reduce((sum, w) => sum + w.voteCount, 0),
+      };
+    }
 
     res.json({
       selectedYear,
       availableYears: pubSettings.availableYears,
       yearlyTop10,
+      yearlyTotalVotes,
       allTimeTop10,
+      allTimeTotalVotes,
+      byClassLevel,
+      lastUpdated: new Date().toISOString(),
     });
   });
 
@@ -1888,7 +1952,10 @@ export function createShowcaseApp() {
         approvedWorks: db.works.filter((w) => w.status === 'Approved').length,
         rejectedWorks: db.works.filter((w) => w.status === 'Rejected').length,
         totalStudents: db.students.length,
+        activeStudents: db.students.filter((s) => s.activeStatus === 'Active').length,
+        uniqueCreators: new Set(db.works.map((w) => w.studentId)).size,
         totalVotes: db.votes.filter((v) => v.voteStatus === 'Valid').length,
+        totalViews: typeof db.siteViews === 'number' && Number.isFinite(db.siteViews) ? db.siteViews : 0,
       },
       runtimeInfo: {
         isServerless: IS_SERVERLESS,

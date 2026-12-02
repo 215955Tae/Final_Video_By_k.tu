@@ -1,13 +1,25 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowRight, ExternalLink, Pause, Play, RefreshCw, Trophy } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  ExternalLink,
+  Film,
+  Pause,
+  Play,
+  RefreshCw,
+  ThumbsUp,
+  Trophy,
+} from 'lucide-react';
 import { DashboardResponse, PublicWork } from '../types';
 import { WorkCard } from '../components/WorkCard';
 import { PageKey } from '../components/Navbar';
+import { LeaderboardSection } from '../components/LeaderboardSection';
 
 interface HomePageProps {
   data: DashboardResponse | null;
   loading: boolean;
   error?: string | null;
+  refreshSignal: number;
   onRetry?: () => void;
   onNavigate: (page: PageKey) => void;
   onWatch: (work: PublicWork) => void;
@@ -18,12 +30,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   data,
   loading,
   error,
+  refreshSignal,
   onRetry,
   onNavigate,
   onWatch,
   onVote,
 }) => {
   const [sliderPaused, setSliderPaused] = useState(false);
+  const [featuredImgError, setFeaturedImgError] = useState(false);
+
   if (loading && !data) {
     return (
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-12 space-y-12 animate-pulse">
@@ -87,7 +102,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  const { stats, settings, popularWorks, latestWorks, yearlyTop10 } = data;
+  const { stats, settings, featuredWork, weeklyPopularWorks, popularWorks, latestWorks, yearlyTop10 } = data;
+  const weeklyWorks =
+    weeklyPopularWorks && weeklyPopularWorks.length > 0 ? weeklyPopularWorks : popularWorks;
   const top10Cards = (
     yearlyTop10.length > 0
       ? yearlyTop10
@@ -168,7 +185,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* Full-width 4-Column KPI Strip directly below hero split */}
+      {/* Full-width 4-Column KPI Strip: Total Works, Visitors, Total Votes, Current Year */}
       <section
         aria-label="สถิติภาพรวมกิจกรรม"
         className="grid grid-cols-2 lg:grid-cols-4 gap-4"
@@ -178,15 +195,17 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tabular-nums mt-1.5">
             {stats.totalWorks.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">ผลงานที่ผ่านการอนุมัติ</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">
+            ผู้สร้างสรรค์ {stats.totalCreators.toLocaleString()} คน
+          </p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
-          <p className="text-xs text-slate-500 dark:text-slate-400">ผู้เข้าร่วมส่งผลงาน</p>
-          <p className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-white tabular-nums mt-1.5">
-            {stats.totalCreators.toLocaleString()}
+          <p className="text-xs text-slate-500 dark:text-slate-400">จำนวนผู้เข้าชม</p>
+          <p className="text-2xl md:text-3xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1.5">
+            {(stats.totalViews ?? 0).toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">ผู้สร้างและทีมผลิต</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">ยอดเข้าชมเว็บไซต์ทั้งหมด</p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
@@ -194,7 +213,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p className="text-2xl md:text-3xl font-bold text-blue-600 dark:text-blue-400 tabular-nums mt-1.5">
             {stats.totalVotes.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">นับคะแนนจริงจากฐานข้อมูล</p>
+          <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">นับคะแนนจริงแบบเรียลไทม์</p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 shadow-sm dark:shadow-none">
@@ -206,6 +225,120 @@ export const HomePage: React.FC<HomePageProps> = ({
             {settings.voteOpen ? 'เปิดระบบโหวตตามปกติ' : 'ปิดระบบโหวตชั่วคราว'}
           </p>
         </div>
+      </section>
+
+      {/* Featured Video (วิดีโอแนะนำ) */}
+      <section className="space-y-5">
+        <div>
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
+            วิดีโอแนะนำ (Featured Video)
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            ผลงานที่น่าสนใจและโดดเด่นประจำงานประกวด กดที่ชื่อผลงานเพื่อเปิดรับชมได้ทันที
+          </p>
+        </div>
+
+        {!featuredWork ? (
+          <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-8 md:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm dark:shadow-none">
+            <div className="space-y-1.5">
+              <p className="text-base font-semibold text-slate-900 dark:text-white">
+                ยังไม่มีวิดีโอแนะนำในขณะนี้
+              </p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                เมื่อมีผลงานที่ผ่านการอนุมัติ ผลงานเด่นประจำกิจกรรมจะถูกคัดเลือกมาแสดงในส่วนนี้โดยอัตโนมัติ
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('submit')}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 inline-flex items-center gap-2 whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <span>ส่งผลงานเรื่องแรก</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <article className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 md:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm dark:shadow-none">
+            <button
+              type="button"
+              onClick={() => onWatch(featuredWork)}
+              className="lg:col-span-6 group relative aspect-video w-full rounded-xl overflow-hidden bg-slate-900 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              aria-label={`รับชมวิดีโอแนะนำ ${featuredWork.workTitle}`}
+            >
+              {!featuredImgError && featuredWork.thumbnailUrl ? (
+                <img
+                  src={featuredWork.thumbnailUrl}
+                  alt={featuredWork.workTitle}
+                  referrerPolicy="no-referrer"
+                  onError={() => setFeaturedImgError(true)}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-[#121D3B] to-[#0A0F1F]">
+                  <Film className="w-10 h-10 text-blue-400" />
+                </div>
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-14 h-14 rounded-full bg-blue-600/90 group-hover:bg-blue-500 text-white flex items-center justify-center shadow-xl transition-transform group-hover:scale-105">
+                  <Play className="w-6 h-6 fill-current ml-0.5" />
+                </span>
+              </span>
+            </button>
+
+            <div className="lg:col-span-6 space-y-4">
+              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+                ผลงานคัดสรร · {featuredWork.classLevel} / {featuredWork.room} · ปีการศึกษา {featuredWork.academicYear}
+              </p>
+              <h3 className="font-display text-2xl md:text-3xl font-bold leading-snug text-balance">
+                <button
+                  type="button"
+                  onClick={() => onWatch(featuredWork)}
+                  className="text-left text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-4 transition-colors"
+                >
+                  {featuredWork.workTitle}
+                </button>
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                โดย {featuredWork.studentName}
+                {featuredWork.members && featuredWork.members !== featuredWork.studentName
+                  ? ` · ทีมผู้สร้าง: ${featuredWork.members}`
+                  : ''}
+              </p>
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
+                {featuredWork.description}
+              </p>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-white/10">
+                <div>
+                  <span className="text-2xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
+                    {featuredWork.voteCount.toLocaleString()}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 ml-1.5">คะแนนโหวต</span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onWatch(featuredWork)}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>รับชมวิดีโอ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onVote(featuredWork)}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-200/70 dark:hover:bg-white/10 flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <ThumbsUp className="w-4 h-4" />
+                    <span>โหวตผลงานนี้</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        )}
       </section>
 
       {/* Top 10 Continuous Sliding Cards */}
@@ -248,7 +381,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               className="min-h-[40px] px-4 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-sm dark:shadow-none"
             >
               <Trophy className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-              <span>หอเกียรติยศทั้งหมด</span>
+              <span>หน้าจัดอันดับทั้งหมด</span>
             </button>
           </div>
         </div>
@@ -315,15 +448,15 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </section>
 
-      {/* Popular Works */}
+      {/* Weekly Popular Works (ผลงานยอดนิยมประจำสัปดาห์) */}
       <section className="space-y-6">
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
-              ผลงานที่ได้รับความนิยม
+              ผลงานยอดนิยมประจำสัปดาห์
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              วิดีโอที่ได้รับคะแนนโหวตสูงสุดจากผู้ชมในคลังผลงาน
+              วิดีโอที่ได้รับความสนใจและคะแนนโหวตสูงสุดในรอบ 7 วันที่ผ่านมา
             </p>
           </div>
           <button
@@ -335,30 +468,37 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        {popularWorks.length === 0 ? (
+        {weeklyWorks.length === 0 ? (
           <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-10 text-center text-sm text-slate-600 dark:text-slate-400 shadow-sm dark:shadow-none">
             ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {popularWorks.map((work) => (
+            {weeklyWorks.map((work) => (
               <WorkCard key={work.workId} work={work} onWatch={onWatch} onVote={onVote} />
             ))}
           </div>
         )}
       </section>
 
-      {/* Latest Works */}
+      {/* New Works (ผลงานมาใหม่) */}
       <section className="space-y-6">
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl md:text-3xl font-bold text-slate-900 dark:text-white">
-              ผลงานล่าสุด
+              ผลงานมาใหม่
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              ผลงานวิดีโอใหม่ที่เพิ่งได้รับการเผยแพร่เข้าสู่ระบบ
+              แสดงวิดีโอที่เพิ่งส่งเข้าระบบและได้รับการเผยแพร่ล่าสุด
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('gallery')}
+            className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 whitespace-nowrap shrink-0"
+          >
+            เข้าสู่คลังวิดีโอ
+          </button>
         </div>
 
         {latestWorks.length === 0 ? (
@@ -373,6 +513,19 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
       </section>
+
+      {/* Dedicated 3-Mode Ranking Section at Bottom of HomePage */}
+      <div className="pt-4 border-t border-slate-200 dark:border-white/10">
+        <LeaderboardSection
+          defaultYear={settings.currentAcademicYear}
+          refreshSignal={refreshSignal}
+          onWatch={onWatch}
+          onVote={onVote}
+          headingAs="h2"
+          sectionId="home-leaderboard"
+        />
+      </div>
     </div>
   );
 };
+
