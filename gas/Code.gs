@@ -825,8 +825,20 @@ function castVote(studentId, workId) {
       }
     }
 
-    const nextSeq = votesSheet.getLastRow();
-    const voteId = 'VOTE-' + workYear + '-' + ('0000' + nextSeq).slice(-4);
+    let maxSeq = 0;
+    const prefix = 'VOTE-' + workYear + '-';
+    if (votesSheet.getLastRow() > 1) {
+      const existingIds = votesSheet.getRange(2, 1, votesSheet.getLastRow() - 1, 1).getValues();
+      existingIds.forEach((r) => {
+        const idStr = String(r[0] || '').trim();
+        if (idStr.indexOf(prefix) === 0) {
+          const num = parseInt(idStr.slice(prefix.length), 10);
+          if (!isNaN(num) && num > maxSeq) maxSeq = num;
+        }
+      });
+    }
+    const nextSeq = maxSeq + 1;
+    const voteId = prefix + ('0000' + nextSeq).slice(-4);
     votesSheet.appendRow([voteId, cleanStudentId, cleanWorkId, workYear, new Date(), 'Valid']);
 
     // อัปเดตคะแนนโหวตจริงลงชีต WORKS
@@ -1151,6 +1163,18 @@ function doPost(e) {
       return jsonResponse_(syncVoteFromBridge_(payload));
     }
 
+    if (action === 'updateVoteStatus') {
+      return jsonResponse_(updateVoteStatusFromBridge_(payload));
+    }
+
+    if (action === 'deleteVote') {
+      return jsonResponse_(deleteVoteFromBridge_(payload));
+    }
+
+    if (action === 'clearVotes') {
+      return jsonResponse_(clearVotesFromBridge_(payload));
+    }
+
     if (action === 'updateWorkStatus') {
       return jsonResponse_(updateWorkStatusFromBridge_(payload));
     }
@@ -1296,7 +1320,13 @@ function syncVoteFromBridge_(payload) {
     let exists = false;
     if (lastRow > 1) {
       const ids = votesSheet.getRange(2, 1, lastRow - 1, 1).getValues();
-      exists = ids.some((r) => String(r[0]).trim() === voteId);
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]).trim() === voteId) {
+          votesSheet.getRange(i + 2, 6).setValue(String(v.voteStatus || 'Valid'));
+          exists = true;
+          break;
+        }
+      }
     }
     if (!exists) {
       votesSheet.appendRow([
@@ -1315,13 +1345,122 @@ function syncVoteFromBridge_(payload) {
       const rows = worksSheet.getRange(2, 1, worksSheet.getLastRow() - 1, 1).getValues();
       for (let i = 0; i < rows.length; i++) {
         if (String(rows[i][0]).trim() === workId) {
-          worksSheet.getRange(i + 2, 12).setValue(voteMap[workId] || Number(payload.voteCount || 1));
+          const nextCount = voteMap[workId] !== undefined ? voteMap[workId] : Number(payload.voteCount || 0);
+          worksSheet.getRange(i + 2, 12).setValue(nextCount);
           break;
         }
       }
     }
 
     return { success: true, voteId: voteId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateVoteStatusFromBridge_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
+    ensureSheetsInitialized_(ss, payload.driveFolderId);
+    const voteId = String(payload.voteId || '').trim();
+    const voteStatus = String(payload.voteStatus || '').trim() === 'Void' ? 'Void' : 'Valid';
+    let workId = String(payload.workId || '').trim();
+    const votesSheet = ss.getSheetByName(CONFIG.SHEETS.VOTES);
+    if (!votesSheet || votesSheet.getLastRow() < 2) {
+      return { success: false, error: 'VOTES sheet is empty' };
+    }
+    const rows = votesSheet.getRange(2, 1, votesSheet.getLastRow() - 1, 6).getValues();
+    let found = false;
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]).trim() === voteId) {
+        votesSheet.getRange(i + 2, 6).setValue(voteStatus);
+        if (!workId) workId = String(rows[i][2] || '').trim();
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      return { success: false, error: 'Vote not found in VOTES sheet' };
+    }
+
+    if (workId) {
+      const voteMap = getRealVoteCountMap_(ss);
+      const worksSheet = ss.getSheetByName(CONFIG.SHEETS.WORKS);
+      if (worksSheet && worksSheet.getLastRow() > 1) {
+        const workRows = worksSheet.getRange(2, 1, worksSheet.getLastRow() - 1, 1).getValues();
+        for (let i = 0; i < workRows.length; i++) {
+          if (String(workRows[i][0]).trim() === workId) {
+            worksSheet.getRange(i + 2, 12).setValue(Number(voteMap[workId] || 0));
+            break;
+          }
+        }
+      }
+    }
+    return { success: true, voteId: voteId, voteStatus: voteStatus };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteVoteFromBridge_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
+    ensureSheetsInitialized_(ss, payload.driveFolderId);
+    const voteId = String(payload.voteId || '').trim();
+    let workId = String(payload.workId || '').trim();
+    const votesSheet = ss.getSheetByName(CONFIG.SHEETS.VOTES);
+    if (votesSheet && votesSheet.getLastRow() >= 2) {
+      const rows = votesSheet.getRange(2, 1, votesSheet.getLastRow() - 1, 6).getValues();
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (String(rows[i][0]).trim() === voteId) {
+          if (!workId) workId = String(rows[i][2] || '').trim();
+          votesSheet.deleteRow(i + 2);
+        }
+      }
+    }
+
+    if (workId) {
+      const voteMap = getRealVoteCountMap_(ss);
+      const worksSheet = ss.getSheetByName(CONFIG.SHEETS.WORKS);
+      if (worksSheet && worksSheet.getLastRow() > 1) {
+        const workRows = worksSheet.getRange(2, 1, worksSheet.getLastRow() - 1, 1).getValues();
+        for (let i = 0; i < workRows.length; i++) {
+          if (String(workRows[i][0]).trim() === workId) {
+            worksSheet.getRange(i + 2, 12).setValue(Number(voteMap[workId] || 0));
+            break;
+          }
+        }
+      }
+    }
+    return { success: true, deleted: voteId };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function clearVotesFromBridge_(payload) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = getSpreadsheet_(payload.spreadsheetId, payload.driveFolderId);
+    ensureSheetsInitialized_(ss, payload.driveFolderId);
+    const votesSheet = ss.getSheetByName(CONFIG.SHEETS.VOTES);
+    if (votesSheet && votesSheet.getLastRow() > 1) {
+      votesSheet.deleteRows(2, votesSheet.getLastRow() - 1);
+    }
+    const worksSheet = ss.getSheetByName(CONFIG.SHEETS.WORKS);
+    if (worksSheet && worksSheet.getLastRow() > 1) {
+      const count = worksSheet.getLastRow() - 1;
+      const zeros = Array.from({ length: count }, function () {
+        return [0];
+      });
+      worksSheet.getRange(2, 12, count, 1).setValues(zeros);
+    }
+    return { success: true };
   } finally {
     lock.releaseLock();
   }

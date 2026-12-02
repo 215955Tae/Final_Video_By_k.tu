@@ -1830,8 +1830,16 @@ export function createShowcaseApp() {
         };
       }
 
-      const nextVoteSeq = db.votes.length + 1;
-      const voteId = `VOTE-${work.academicYear}-${String(nextVoteSeq).padStart(4, '0')}`;
+      const prefix = `VOTE-${work.academicYear}-`;
+      let maxSeq = 0;
+      for (const v of db.votes) {
+        if (v.voteId.startsWith(prefix)) {
+          const num = parseInt(v.voteId.slice(prefix.length), 10);
+          if (!Number.isNaN(num) && num > maxSeq) maxSeq = num;
+        }
+      }
+      const nextVoteSeq = maxSeq + 1;
+      const voteId = `${prefix}${String(nextVoteSeq).padStart(4, '0')}`;
       const newVote: VoteRecord = {
         voteId,
         studentId,
@@ -2196,6 +2204,178 @@ export function createShowcaseApp() {
 
     res.status(result.status).json(result.body);
   });
+
+  const handleAdminVoteStatusUpdate = async (req: Request, res: Response) => {
+    const voteId = String(req.params.voteId || '').trim();
+    const voteStatus = req.body?.voteStatus === 'Void' ? 'Void' : req.body?.voteStatus === 'Valid' ? 'Valid' : null;
+    if (!voteStatus) {
+      res.status(400).json({ error: 'สถานะผลโหวตต้องเป็น Valid หรือ Void เท่านั้น' });
+      return;
+    }
+
+    const applyUpdate = () =>
+      dbLock.runExclusive(() => {
+        const db = readDb();
+        const vote = db.votes.find((v) => v.voteId === voteId);
+        if (!vote) {
+          return {
+            status: 404 as const,
+            body: { error: `ไม่พบรายการโหวต ${voteId}` },
+          };
+        }
+        vote.voteStatus = voteStatus;
+        reconcileVoteCounts(db);
+        writeDb(db);
+        const updatedWork = db.works.find((w) => w.workId === vote.workId);
+        return {
+          status: 200 as const,
+          updatedVote: { ...vote },
+          updatedWorkCount: updatedWork ? updatedWork.voteCount : 0,
+          snapshotSettings: { ...db.settings },
+          body: { vote, voteCount: updatedWork ? updatedWork.voteCount : 0 },
+        };
+      });
+
+    let result = await applyUpdate();
+    if (result.status === 404 && IS_SERVERLESS) {
+      await pullStateFromGasIfNeeded(true);
+      result = await applyUpdate();
+    }
+
+    if (
+      result.status === 200 &&
+      'updatedVote' in result &&
+      result.updatedVote &&
+      result.snapshotSettings?.gasWebAppUrl
+    ) {
+      lastGasPullAt = Date.now();
+      const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+        result.snapshotSettings.spreadsheetId,
+        result.snapshotSettings.driveFolderId
+      );
+      await runBackgroundOrAwait(async () => {
+        try {
+          await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+            action: 'updateVoteStatus',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: result.snapshotSettings!.driveFolderId,
+            voteId: result.updatedVote.voteId,
+            workId: result.updatedVote.workId,
+            voteStatus: result.updatedVote.voteStatus,
+            voteCount: result.updatedWorkCount,
+          });
+        } catch {
+          await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+            action: 'syncVote',
+            spreadsheetId: cleanSpreadsheetId,
+            driveFolderId: result.snapshotSettings!.driveFolderId,
+            vote: result.updatedVote,
+            voteCount: result.updatedWorkCount,
+          });
+        }
+      }, 'GAS vote status sync error');
+    }
+
+    res.status(result.status).json(result.body);
+  };
+
+  app.patch('/api/admin/votes/:voteId/status', requireAdmin, handleAdminVoteStatusUpdate);
+  app.post('/api/admin/votes/:voteId/status', requireAdmin, handleAdminVoteStatusUpdate);
+
+  const handleAdminVoteDelete = async (req: Request, res: Response) => {
+    const voteId = String(req.params.voteId || '').trim();
+    const applyDelete = () =>
+      dbLock.runExclusive(() => {
+        const db = readDb();
+        const idx = db.votes.findIndex((v) => v.voteId === voteId);
+        if (idx === -1) {
+          return {
+            status: 404 as const,
+            body: { error: `ไม่พบรายการโหวต ${voteId}` },
+          };
+        }
+        const [removed] = db.votes.splice(idx, 1);
+        reconcileVoteCounts(db);
+        writeDb(db);
+        const updatedWork = db.works.find((w) => w.workId === removed.workId);
+        return {
+          status: 200 as const,
+          removedVote: removed,
+          updatedWorkCount: updatedWork ? updatedWork.voteCount : 0,
+          snapshotSettings: { ...db.settings },
+          body: { deleted: voteId, workId: removed.workId, voteCount: updatedWork ? updatedWork.voteCount : 0 },
+        };
+      });
+
+    let result = await applyDelete();
+    if (result.status === 404 && IS_SERVERLESS) {
+      await pullStateFromGasIfNeeded(true);
+      result = await applyDelete();
+    }
+
+    if (
+      result.status === 200 &&
+      'removedVote' in result &&
+      result.removedVote &&
+      result.snapshotSettings?.gasWebAppUrl
+    ) {
+      lastGasPullAt = Date.now();
+      const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+        result.snapshotSettings.spreadsheetId,
+        result.snapshotSettings.driveFolderId
+      );
+      await runBackgroundOrAwait(async () => {
+        await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+          action: 'deleteVote',
+          spreadsheetId: cleanSpreadsheetId,
+          driveFolderId: result.snapshotSettings!.driveFolderId,
+          voteId: result.removedVote.voteId,
+          workId: result.removedVote.workId,
+          voteCount: result.updatedWorkCount,
+        });
+      }, 'GAS delete vote sync error');
+    }
+
+    res.status(result.status).json(result.body);
+  };
+
+  app.delete('/api/admin/votes/:voteId', requireAdmin, handleAdminVoteDelete);
+  app.post('/api/admin/votes/:voteId/delete', requireAdmin, handleAdminVoteDelete);
+
+  const handleAdminVotesClear = async (_req: Request, res: Response) => {
+    const result = await dbLock.runExclusive(() => {
+      const db = readDb();
+      const clearedVotes = db.votes.length;
+      db.votes = [];
+      reconcileVoteCounts(db);
+      writeDb(db);
+      return {
+        status: 200 as const,
+        snapshotSettings: { ...db.settings },
+        body: { clearedVotes },
+      };
+    });
+
+    if (result.status === 200 && result.snapshotSettings?.gasWebAppUrl) {
+      lastGasPullAt = Date.now();
+      const cleanSpreadsheetId = normalizeSpreadsheetIdForGas(
+        result.snapshotSettings.spreadsheetId,
+        result.snapshotSettings.driveFolderId
+      );
+      await runBackgroundOrAwait(async () => {
+        await callGasBridge(result.snapshotSettings!.gasWebAppUrl!, {
+          action: 'clearVotes',
+          spreadsheetId: cleanSpreadsheetId,
+          driveFolderId: result.snapshotSettings!.driveFolderId,
+        });
+      }, 'GAS clear votes sync error');
+    }
+
+    res.status(result.status).json(result.body);
+  };
+
+  app.delete('/api/admin/votes', requireAdmin, handleAdminVotesClear);
+  app.post('/api/admin/votes/clear', requireAdmin, handleAdminVotesClear);
 
   app.post('/api/admin/students', requireAdmin, async (req, res) => {
     const studentId = String(req.body?.studentId || '').trim();

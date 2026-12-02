@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
   Check,
   CheckCircle2,
   Code2,
@@ -14,6 +15,8 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  RotateCcw,
+  Search,
   Trash2,
   Upload,
   X,
@@ -85,6 +88,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [updatingWorkId, setUpdatingWorkId] = useState<string | null>(null);
   const [confirmClearAllWorks, setConfirmClearAllWorks] = useState(false);
   const [clearingAllWorks, setClearingAllWorks] = useState(false);
+
+  // Vote Management
+  const [voteFilter, setVoteFilter] = useState<'ALL' | 'Valid' | 'Void'>('ALL');
+  const [voteSearch, setVoteSearch] = useState('');
+  const [updatingVoteId, setUpdatingVoteId] = useState<string | null>(null);
+  const [confirmDeleteVoteId, setConfirmDeleteVoteId] = useState<string | null>(null);
+  const [confirmClearAllVotes, setConfirmClearAllVotes] = useState(false);
+  const [clearingAllVotes, setClearingAllVotes] = useState(false);
 
   // Student Form
   const [newSid, setNewSid] = useState('');
@@ -364,6 +375,115 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     });
     onSuccessToast('ลบรายชื่อนักเรียนแล้ว');
     loadOverview();
+  };
+
+  const handleUpdateVoteStatus = async (voteId: string, voteStatus: 'Valid' | 'Void') => {
+    if (!token || updatingVoteId) return;
+    setUpdatingVoteId(voteId);
+    try {
+      const url = `/api/admin/votes/${encodeURIComponent(voteId)}/status`;
+      let res = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ voteStatus }),
+      });
+      if (res.status === 403 || res.status === 405) {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ voteStatus }),
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onSuccessToast(
+          voteStatus === 'Void'
+            ? `ยกเลิกคะแนนโหวต ${voteId} แล้ว`
+            : `คืนสิทธิ์คะแนนโหวต ${voteId} แล้ว`
+        );
+        loadOverview();
+        onDataChanged();
+      } else if (res.status === 401) {
+        onSetToken(null);
+        onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      } else {
+        onErrorToast(data.error || 'ไม่สามารถอัปเดตสถานะโหวตได้');
+      }
+    } catch {
+      onErrorToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่ออัปเดตผลโหวตได้');
+    } finally {
+      setUpdatingVoteId(null);
+    }
+  };
+
+  const handleDeleteVote = async (voteId: string) => {
+    if (!token || updatingVoteId) return;
+    setUpdatingVoteId(voteId);
+    try {
+      let res = await fetch(`/api/admin/votes/${encodeURIComponent(voteId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 403 || res.status === 405) {
+        res = await fetch(`/api/admin/votes/${encodeURIComponent(voteId)}/delete`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setConfirmDeleteVoteId(null);
+        onSuccessToast(`ลบรายการโหวต ${voteId} แล้ว`);
+        loadOverview();
+        onDataChanged();
+      } else if (res.status === 401) {
+        onSetToken(null);
+        onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      } else {
+        onErrorToast(data.error || 'ไม่สามารถลบรายการโหวตได้');
+      }
+    } catch {
+      onErrorToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อลบรายการโหวตได้');
+    } finally {
+      setUpdatingVoteId(null);
+    }
+  };
+
+  const handleClearAllVotes = async () => {
+    if (!token || clearingAllVotes) return;
+    setClearingAllVotes(true);
+    try {
+      let res = await fetch('/api/admin/votes', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 403 || res.status === 405) {
+        res = await fetch('/api/admin/votes/clear', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setConfirmClearAllVotes(false);
+        onSuccessToast(`ล้างผลโหวตทั้งหมด (${data.clearedVotes ?? 0} รายการ) เรียบร้อยแล้ว`);
+        loadOverview();
+        onDataChanged();
+      } else if (res.status === 401) {
+        onSetToken(null);
+        onErrorToast('เซสชันผู้ดูแลระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      } else {
+        onErrorToast('ไม่สามารถล้างผลโหวตทั้งหมดได้');
+      }
+    } finally {
+      setClearingAllVotes(false);
+    }
   };
 
   const handleCsvImport = async () => {
@@ -1613,36 +1733,225 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           )}
 
           {/* Tab 3: Vote Audit Logs */}
-          {tab === 'votes' && overview && (
-            <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl overflow-x-auto shadow-sm dark:shadow-none">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-transparent text-xs text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="py-3.5 px-5">Vote ID</th>
-                    <th className="py-3.5 px-5">รหัสนักเรียนผู้โหวต</th>
-                    <th className="py-3.5 px-5">รหัสผลงาน (WorkID)</th>
-                    <th className="py-3.5 px-5">ปีการศึกษา</th>
-                    <th className="py-3.5 px-5">วันที่โหวต</th>
-                    <th className="py-3.5 px-5">สถานะ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-white/10">
-                  {overview.votes.map((v) => (
-                    <tr key={v.voteId} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
-                      <td className="py-3 px-5 font-mono-tabular text-xs text-slate-600 dark:text-slate-300">{v.voteId}</td>
-                      <td className="py-3 px-5 font-mono-tabular text-blue-600 dark:text-blue-400">{v.studentId}</td>
-                      <td className="py-3 px-5 font-mono-tabular text-slate-900 dark:text-white">{v.workId}</td>
-                      <td className="py-3 px-5 tabular-nums text-slate-700 dark:text-slate-300">{v.academicYear}</td>
-                      <td className="py-3 px-5 tabular-nums text-xs text-slate-500 dark:text-slate-400">
-                        {new Date(v.voteDate).toLocaleString('th-TH')}
-                      </td>
-                      <td className="py-3 px-5 text-xs text-emerald-600 dark:text-emerald-400">{v.voteStatus}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {tab === 'votes' && overview && (() => {
+            const workTitleMap = new Map(overview.works.map((w) => [w.workId, w.workTitle]));
+            const validCount = overview.votes.filter((v) => v.voteStatus === 'Valid').length;
+            const voidCount = overview.votes.length - validCount;
+            const q = voteSearch.trim().toLowerCase();
+            const filteredVotes = overview.votes.filter((v) => {
+              if (voteFilter !== 'ALL' && v.voteStatus !== voteFilter) return false;
+              if (!q) return true;
+              const title = (workTitleMap.get(v.workId) || '').toLowerCase();
+              return (
+                v.voteId.toLowerCase().includes(q) ||
+                v.studentId.toLowerCase().includes(q) ||
+                v.workId.toLowerCase().includes(q) ||
+                title.includes(q)
+              );
+            });
+
+            return (
+              <div className="bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-white/10 rounded-2xl p-5 md:p-6 space-y-5 shadow-sm dark:shadow-none">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">ประวัติการโหวตทั้งหมด</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      ทั้งหมด {overview.votes.length.toLocaleString()} รายการ · นับคะแนน (Valid){' '}
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{validCount.toLocaleString()}</span> · ยกเลิกแล้ว (Void){' '}
+                      <span className="text-amber-600 dark:text-amber-400 font-semibold">{voidCount.toLocaleString()}</span>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {overview.votes.length > 0 && (
+                      <div className="flex items-center gap-1.5 mr-1">
+                        {!confirmClearAllVotes ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearAllVotes(true)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-500/25 flex items-center gap-1.5 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>ล้างผลโหวตทั้งหมด</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={clearingAllVotes}
+                              onClick={handleClearAllVotes}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-60 transition-colors"
+                            >
+                              {clearingAllVotes ? 'กำลังล้าง...' : 'ยืนยันล้างผลโหวตทั้งหมด'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={clearingAllVotes}
+                              onClick={() => setConfirmClearAllVotes(false)}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+                            >
+                              ยกเลิก
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(['ALL', 'Valid', 'Void'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setVoteFilter(st)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                            voteFilter === st
+                              ? 'bg-slate-900 text-white dark:bg-white/15 dark:text-white'
+                              : 'bg-slate-100 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {st === 'ALL' ? 'ทั้งหมด' : st === 'Valid' ? 'นับคะแนน (Valid)' : 'ยกเลิก (Void)'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="relative max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={voteSearch}
+                    onChange={(e) => setVoteSearch(e.target.value)}
+                    placeholder="ค้นหา Vote ID, รหัสนักเรียน, รหัสผลงาน หรือชื่อผลงาน..."
+                    className="w-full min-h-[40px] pl-9 pr-4 rounded-xl bg-slate-50 dark:bg-[#070B16] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+                  {filteredVotes.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                      ไม่พบรายการโหวตในหมวดนี้
+                    </p>
+                  ) : (
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#070B16] text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        <tr>
+                          <th className="py-3 px-4">Vote ID</th>
+                          <th className="py-3 px-4">รหัสนักเรียนผู้โหวต</th>
+                          <th className="py-3 px-4">ผลงาน (WorkID)</th>
+                          <th className="py-3 px-4">ปีการศึกษา</th>
+                          <th className="py-3 px-4">วันที่โหวต</th>
+                          <th className="py-3 px-4">สถานะ</th>
+                          <th className="py-3 px-4 text-right">จัดการ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                        {filteredVotes.map((v) => {
+                          const workTitle = workTitleMap.get(v.workId);
+                          const isBusy = updatingVoteId === v.voteId;
+                          const isConfirmDelete = confirmDeleteVoteId === v.voteId;
+                          return (
+                            <tr key={v.voteId} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                              <td className="py-3 px-4 font-mono-tabular text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                {v.voteId}
+                              </td>
+                              <td className="py-3 px-4 font-mono-tabular text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                {v.studentId}
+                              </td>
+                              <td className="py-3 px-4 max-w-[240px]">
+                                <div className="font-mono-tabular text-xs text-slate-900 dark:text-white">
+                                  {v.workId}
+                                </div>
+                                {workTitle && (
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate" title={workTitle}>
+                                    {workTitle}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                {v.academicYear}
+                              </td>
+                              <td className="py-3 px-4 tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {new Date(v.voteDate).toLocaleString('th-TH')}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium ${
+                                    v.voteStatus === 'Valid'
+                                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                                      : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                                  }`}
+                                >
+                                  {v.voteStatus === 'Valid' ? 'Valid (นับคะแนน)' : 'Void (ยกเลิก)'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {v.voteStatus === 'Valid' ? (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleUpdateVoteStatus(v.voteId, 'Void')}
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 dark:bg-amber-600/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-600/25 disabled:opacity-50 flex items-center gap-1"
+                                    >
+                                      <Ban className="w-3.5 h-3.5" />
+                                      <span>ยกเลิกคะแนน</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => handleUpdateVoteStatus(v.voteId, 'Valid')}
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 dark:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100 dark:hover:bg-emerald-600/30 disabled:opacity-50 flex items-center gap-1"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>คืนสิทธิ์คะแนน</span>
+                                    </button>
+                                  )}
+
+                                  {!isConfirmDelete ? (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => setConfirmDeleteVoteId(v.voteId)}
+                                      aria-label={`ลบผลโหวต ${v.voteId}`}
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 dark:bg-rose-600/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 hover:bg-rose-100 dark:hover:bg-rose-600/25 disabled:opacity-50 flex items-center gap-1"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>ลบ</span>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleDeleteVote(v.voteId)}
+                                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-50"
+                                      >
+                                        {isBusy ? 'กำลังลบ...' : 'ยืนยันลบ'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => setConfirmDeleteVoteId(null)}
+                                        className="min-h-[34px] px-2 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10"
+                                      >
+                                        ยกเลิก
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Tab 4: Settings */}
           {tab === 'settings' && settingsForm && (
