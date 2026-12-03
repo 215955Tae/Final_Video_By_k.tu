@@ -415,8 +415,8 @@ function getDashboardData() {
   let totalVotes = 0;
   Object.keys(voteMap).forEach((k) => { totalVotes += voteMap[k]; });
 
-  const popularWorks = approved.slice().sort((a, b) => b.voteCount - a.voteCount).slice(0, 3);
-  const latestWorks = approved.slice().sort((a, b) => b.submitDate.localeCompare(a.submitDate)).slice(0, 4);
+  const popularWorks = approved.slice().sort((a, b) => b.voteCount - a.voteCount).slice(0, 12);
+  const latestWorks = approved.slice().sort((a, b) => b.submitDate.localeCompare(a.submitDate)).slice(0, 12);
   const yearlyTop10 = approved
     .filter((w) => w.academicYear === settings.currentAcademicYear)
     .sort((a, b) => b.voteCount - a.voteCount)

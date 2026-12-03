@@ -893,18 +893,18 @@ export function createShowcaseApp() {
           b.voteCount - a.voteCount ||
           b.submitDate.localeCompare(a.submitDate)
       )
-      .slice(0, 3);
+      .slice(0, 12);
 
     const popularWorks = [...approved]
       .sort((a, b) => b.voteCount - a.voteCount || b.submitDate.localeCompare(a.submitDate))
-      .slice(0, 3)
+      .slice(0, 12)
       .map(toPublicWork);
 
     const featuredWork = popularWorks[0] || null;
 
     const latestWorks = [...approved]
       .sort((a, b) => b.submitDate.localeCompare(a.submitDate))
-      .slice(0, 4)
+      .slice(0, 12)
       .map(toPublicWork);
 
     const heroWorks = approved

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DashboardResponse, PublicWork } from '../types';
 import { WorkCard } from '../components/WorkCard';
+import { NetflixCarousel } from '../components/NetflixCarousel';
 import { PageKey } from '../components/Navbar';
 import { LeaderboardSection } from '../components/LeaderboardSection';
 
@@ -580,11 +581,13 @@ export const HomePage: React.FC<HomePageProps> = ({
             ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {weeklyWorks.map((work) => (
-              <WorkCard key={work.workId} work={work} onWatch={onWatch} onVote={onVote} />
-            ))}
-          </div>
+          <NetflixCarousel
+            works={weeklyWorks}
+            columns={3}
+            labelPrefix="ผลงานยอดนิยมประจำสัปดาห์"
+            onWatch={onWatch}
+            onVote={onVote}
+          />
         )}
       </section>
 
@@ -613,11 +616,14 @@ export const HomePage: React.FC<HomePageProps> = ({
             ยังไม่มีผลงานที่ได้รับการอนุมัติในขณะนี้
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {latestWorks.map((work) => (
-              <WorkCard key={work.workId} work={work} onWatch={onWatch} onVote={onVote} compact />
-            ))}
-          </div>
+          <NetflixCarousel
+            works={latestWorks}
+            columns={4}
+            compact
+            labelPrefix="ผลงานมาใหม่"
+            onWatch={onWatch}
+            onVote={onVote}
+          />
         )}
       </section>
 
